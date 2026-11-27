@@ -1,0 +1,60 @@
+# Dart and generated documentation
+.dart_tool/
+build/
+/pubspec.lock
+**/doc/api/
+
+# Local credentials and private benchmark configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.keystore
+*.jks
+/test/config.dart
+**/config.local.json
+**/config.private.json
+**/private-config.json
+
+# Editors and local history
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+.atom/
+.history/
+.svn/
+migrate_working_dir/
+
+# Generated files, logs and caches
+node_modules/
+dist/
+target/
+*.class
+*.py[cod]
+__pycache__/
+*.log
+.buildlog/
+TEST*.xml
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Binary artifacts and local media
+*.jar
+*.app
+*.exe
+*.war
+*.mp4
+*.tiff
+*.avi
+*.flv
+*.mov
+*.wmv

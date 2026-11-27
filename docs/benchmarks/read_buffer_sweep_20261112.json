@@ -1,0 +1,473 @@
+{
+  "date": "2026-11-12",
+  "clientDependencyCommit": "da98f439ab7e10179c235439934d535a35aa667c",
+  "requestedDurationSeconds": 12,
+  "fileOffsetBytes": 1073741824,
+  "callerReadBytes": 262144,
+  "selectedDefaultKiB": 1024,
+  "summary": [
+    {
+      "bufferKiB": 256,
+      "samples": 1,
+      "medianMBps": 6.111,
+      "medianFirstReadMs": 84.4
+    },
+    {
+      "bufferKiB": 512,
+      "samples": 1,
+      "medianMBps": 7.631,
+      "medianFirstReadMs": 165.1
+    },
+    {
+      "bufferKiB": 768,
+      "samples": 1,
+      "medianMBps": 8.586,
+      "medianFirstReadMs": 131.0
+    },
+    {
+      "bufferKiB": 1024,
+      "samples": 3,
+      "medianMBps": 8.957,
+      "medianFirstReadMs": 221.4
+    },
+    {
+      "bufferKiB": 1280,
+      "samples": 3,
+      "medianMBps": 9.206,
+      "medianFirstReadMs": 173.7
+    },
+    {
+      "bufferKiB": 1536,
+      "samples": 3,
+      "medianMBps": 8.909,
+      "medianFirstReadMs": 257.8
+    },
+    {
+      "bufferKiB": 1792,
+      "samples": 3,
+      "medianMBps": 9.321,
+      "medianFirstReadMs": 278.8
+    },
+    {
+      "bufferKiB": 2048,
+      "samples": 3,
+      "medianMBps": 9.565,
+      "medianFirstReadMs": 330.9
+    },
+    {
+      "bufferKiB": 2304,
+      "samples": 1,
+      "medianMBps": 9.444,
+      "medianFirstReadMs": 251.0
+    },
+    {
+      "bufferKiB": 2560,
+      "samples": 1,
+      "medianMBps": 9.365,
+      "medianFirstReadMs": 442.0
+    },
+    {
+      "bufferKiB": 2816,
+      "samples": 1,
+      "medianMBps": 9.672,
+      "medianFirstReadMs": 305.4
+    },
+    {
+      "bufferKiB": 3072,
+      "samples": 3,
+      "medianMBps": 9.79,
+      "medianFirstReadMs": 487.0
+    },
+    {
+      "bufferKiB": 3328,
+      "samples": 1,
+      "medianMBps": 9.336,
+      "medianFirstReadMs": 411.9
+    },
+    {
+      "bufferKiB": 3584,
+      "samples": 1,
+      "medianMBps": 9.783,
+      "medianFirstReadMs": 534.3
+    },
+    {
+      "bufferKiB": 3840,
+      "samples": 1,
+      "medianMBps": 9.238,
+      "medianFirstReadMs": 397.9
+    },
+    {
+      "bufferKiB": 4096,
+      "samples": 1,
+      "medianMBps": 9.695,
+      "medianFirstReadMs": 416.0
+    }
+  ],
+  "samples": [
+    {
+      "bufferBytes": 262144,
+      "offset": 1073741824,
+      "bytes": 73400320,
+      "seconds": 12.011511,
+      "MBps": 6.110545106531978,
+      "Mbps": 48.88432422586491,
+      "reads": 280,
+      "firstReadMs": 84.379,
+      "processRssBytes": 418299904,
+      "phase": "scan",
+      "bufferKiB": 256
+    },
+    {
+      "bufferBytes": 1835008,
+      "offset": 1073741824,
+      "bytes": 104857600,
+      "seconds": 12.150376,
+      "MBps": 8.629601709170993,
+      "Mbps": 69.03675685729405,
+      "reads": 400,
+      "firstReadMs": 219.657,
+      "processRssBytes": 423280640,
+      "phase": "scan",
+      "bufferKiB": 1792
+    },
+    {
+      "bufferBytes": 1310720,
+      "offset": 1073741824,
+      "bytes": 111673344,
+      "seconds": 12.13004,
+      "MBps": 9.205899645096693,
+      "Mbps": 73.64714859138465,
+      "reads": 426,
+      "firstReadMs": 165.192,
+      "processRssBytes": 436830208,
+      "phase": "scan",
+      "bufferKiB": 1280
+    },
+    {
+      "bufferBytes": 786432,
+      "offset": 1073741824,
+      "bytes": 103284736,
+      "seconds": 12.029115,
+      "MBps": 8.585690833374827,
+      "Mbps": 68.68546386165116,
+      "reads": 394,
+      "firstReadMs": 130.963,
+      "processRssBytes": 421969920,
+      "phase": "scan",
+      "bufferKiB": 768
+    },
+    {
+      "bufferBytes": 2097152,
+      "offset": 1073741824,
+      "bytes": 115605504,
+      "seconds": 12.160367,
+      "MBps": 9.506357690762382,
+      "Mbps": 76.05079898875672,
+      "reads": 441,
+      "firstReadMs": 395.912,
+      "processRssBytes": 439795712,
+      "phase": "scan",
+      "bufferKiB": 2048
+    },
+    {
+      "bufferBytes": 1572864,
+      "offset": 1073741824,
+      "bytes": 107216896,
+      "seconds": 12.034392,
+      "MBps": 8.908869234670082,
+      "Mbps": 71.27088873489181,
+      "reads": 409,
+      "firstReadMs": 347.438,
+      "processRssBytes": 443777024,
+      "phase": "scan",
+      "bufferKiB": 1536
+    },
+    {
+      "bufferBytes": 524288,
+      "offset": 1073741824,
+      "bytes": 92012544,
+      "seconds": 12.056631,
+      "MBps": 7.631474578918222,
+      "Mbps": 61.05176118612708,
+      "reads": 351,
+      "firstReadMs": 165.07,
+      "processRssBytes": 419086336,
+      "phase": "scan",
+      "bufferKiB": 512
+    },
+    {
+      "bufferBytes": 1048576,
+      "offset": 1073741824,
+      "bytes": 107216896,
+      "seconds": 12.044275,
+      "MBps": 8.90145803993385,
+      "Mbps": 71.21158154877885,
+      "reads": 409,
+      "firstReadMs": 221.449,
+      "processRssBytes": 434225152,
+      "phase": "scan",
+      "bufferKiB": 1024
+    },
+    {
+      "bufferBytes": 3932160,
+      "offset": 1073741824,
+      "bytes": 114294784,
+      "seconds": 12.37126,
+      "MBps": 9.23843857281515,
+      "Mbps": 73.90746079104638,
+      "reads": 436,
+      "firstReadMs": 397.886,
+      "processRssBytes": 427474944,
+      "phase": "extend",
+      "bufferKiB": 3840
+    },
+    {
+      "bufferBytes": 2621440,
+      "offset": 1073741824,
+      "bytes": 112984064,
+      "seconds": 12.064094,
+      "MBps": 9.365137626846094,
+      "Mbps": 74.92105133371236,
+      "reads": 431,
+      "firstReadMs": 442.013,
+      "processRssBytes": 402391040,
+      "phase": "extend",
+      "bufferKiB": 2560
+    },
+    {
+      "bufferBytes": 4194304,
+      "offset": 1073741824,
+      "bytes": 117702656,
+      "seconds": 12.140236,
+      "MBps": 9.694835857859946,
+      "Mbps": 77.55863575659065,
+      "reads": 449,
+      "firstReadMs": 415.969,
+      "processRssBytes": 455245824,
+      "phase": "extend",
+      "bufferKiB": 4096
+    },
+    {
+      "bufferBytes": 3407872,
+      "offset": 1073741824,
+      "bytes": 112721920,
+      "seconds": 12.074008,
+      "MBps": 9.335501973035335,
+      "Mbps": 74.6839539318764,
+      "reads": 430,
+      "firstReadMs": 411.907,
+      "processRssBytes": 432881664,
+      "phase": "extend",
+      "bufferKiB": 3328
+    },
+    {
+      "bufferBytes": 3670016,
+      "offset": 1073741824,
+      "bytes": 117440512,
+      "seconds": 12.004203,
+      "MBps": 9.782898079289943,
+      "Mbps": 78.26313247921665,
+      "reads": 448,
+      "firstReadMs": 534.299,
+      "processRssBytes": 450297856,
+      "phase": "extend",
+      "bufferKiB": 3584
+    },
+    {
+      "bufferBytes": 2359296,
+      "offset": 1073741824,
+      "bytes": 113508352,
+      "seconds": 12.018285,
+      "MBps": 9.44420586521073,
+      "Mbps": 75.55357148651613,
+      "reads": 433,
+      "firstReadMs": 251.001,
+      "processRssBytes": 403488768,
+      "phase": "extend",
+      "bufferKiB": 2304
+    },
+    {
+      "bufferBytes": 2883584,
+      "offset": 1073741824,
+      "bytes": 118489088,
+      "seconds": 12.250697,
+      "MBps": 9.671641449926444,
+      "Mbps": 77.37305581274127,
+      "reads": 452,
+      "firstReadMs": 305.406,
+      "processRssBytes": 441499648,
+      "phase": "extend",
+      "bufferKiB": 2816
+    },
+    {
+      "bufferBytes": 3145728,
+      "offset": 1073741824,
+      "bytes": 119799808,
+      "seconds": 12.147295,
+      "MBps": 9.861780747402348,
+      "Mbps": 78.894174539976,
+      "reads": 457,
+      "firstReadMs": 327.491,
+      "processRssBytes": 446218240,
+      "phase": "extend",
+      "bufferKiB": 3072
+    },
+    {
+      "bufferBytes": 1572864,
+      "offset": 1073741824,
+      "bytes": 108789760,
+      "seconds": 12.105157,
+      "MBps": 8.986559368502615,
+      "Mbps": 71.89237992949853,
+      "reads": 415,
+      "firstReadMs": 257.788,
+      "processRssBytes": 438452224,
+      "phase": "repeatA",
+      "bufferKiB": 1536
+    },
+    {
+      "bufferBytes": 3145728,
+      "offset": 1073741824,
+      "bytes": 116654080,
+      "seconds": 12.027287,
+      "MBps": 9.698667575225024,
+      "Mbps": 77.58926319216606,
+      "reads": 445,
+      "firstReadMs": 487.042,
+      "processRssBytes": 446332928,
+      "phase": "repeatA",
+      "bufferKiB": 3072
+    },
+    {
+      "bufferBytes": 1048576,
+      "offset": 1073741824,
+      "bytes": 108265472,
+      "seconds": 12.079063,
+      "MBps": 8.962633188875506,
+      "Mbps": 71.70100021846639,
+      "reads": 413,
+      "firstReadMs": 136.813,
+      "processRssBytes": 420511744,
+      "phase": "repeatA",
+      "bufferKiB": 1024
+    },
+    {
+      "bufferBytes": 1310720,
+      "offset": 1073741824,
+      "bytes": 105119744,
+      "seconds": 12.129286,
+      "MBps": 8.666476056493162,
+      "Mbps": 69.33177987205215,
+      "reads": 401,
+      "firstReadMs": 326.942,
+      "processRssBytes": 441040896,
+      "phase": "repeatA",
+      "bufferKiB": 1280
+    },
+    {
+      "bufferBytes": 2097152,
+      "offset": 1073741824,
+      "bytes": 117702656,
+      "seconds": 12.092177,
+      "MBps": 9.733183328268389,
+      "Mbps": 77.86536360344435,
+      "reads": 449,
+      "firstReadMs": 330.932,
+      "processRssBytes": 438796288,
+      "phase": "repeatA",
+      "bufferKiB": 2048
+    },
+    {
+      "bufferBytes": 1835008,
+      "offset": 1073741824,
+      "bytes": 112197632,
+      "seconds": 12.036904,
+      "MBps": 9.32067013543585,
+      "Mbps": 74.56529294494098,
+      "reads": 428,
+      "firstReadMs": 367.947,
+      "processRssBytes": 399605760,
+      "phase": "repeatA",
+      "bufferKiB": 1792
+    },
+    {
+      "bufferBytes": 1835008,
+      "offset": 1073741824,
+      "bytes": 115867648,
+      "seconds": 12.144886,
+      "MBps": 9.539999815568885,
+      "Mbps": 76.31994197010984,
+      "reads": 442,
+      "firstReadMs": 278.786,
+      "processRssBytes": 414777344,
+      "phase": "repeatB",
+      "bufferKiB": 1792
+    },
+    {
+      "bufferBytes": 2097152,
+      "offset": 1073741824,
+      "bytes": 117702656,
+      "seconds": 12.304842,
+      "MBps": 9.565181380027052,
+      "Mbps": 76.5213888546219,
+      "reads": 449,
+      "firstReadMs": 315.188,
+      "processRssBytes": 436961280,
+      "phase": "repeatB",
+      "bufferKiB": 2048
+    },
+    {
+      "bufferBytes": 1310720,
+      "offset": 1073741824,
+      "bytes": 111673344,
+      "seconds": 12.122947,
+      "MBps": 9.211368469605869,
+      "Mbps": 73.69088697296706,
+      "reads": 426,
+      "firstReadMs": 173.716,
+      "processRssBytes": 437043200,
+      "phase": "repeatB",
+      "bufferKiB": 1280
+    },
+    {
+      "bufferBytes": 1048576,
+      "offset": 1073741824,
+      "bytes": 108265472,
+      "seconds": 12.086511,
+      "MBps": 8.957104537678415,
+      "Mbps": 71.6567533043438,
+      "reads": 413,
+      "firstReadMs": 245.678,
+      "processRssBytes": 418103296,
+      "phase": "repeatB",
+      "bufferKiB": 1024
+    },
+    {
+      "bufferBytes": 3145728,
+      "offset": 1073741824,
+      "bytes": 119799808,
+      "seconds": 12.236893,
+      "MBps": 9.789709511559721,
+      "Mbps": 78.31761849338201,
+      "reads": 457,
+      "firstReadMs": 508.688,
+      "processRssBytes": 439074816,
+      "phase": "repeatB",
+      "bufferKiB": 3072
+    },
+    {
+      "bufferBytes": 1572864,
+      "offset": 1073741824,
+      "bytes": 107216896,
+      "seconds": 12.079598,
+      "MBps": 8.87554147171698,
+      "Mbps": 71.00428475118642,
+      "reads": 409,
+      "firstReadMs": 244.804,
+      "processRssBytes": 402145280,
+      "phase": "repeatB",
+      "bufferKiB": 1536
+    }
+  ],
+  "publicationNote": "Media fingerprints are omitted; checksum comparisons passed during the original benchmark."
+}
