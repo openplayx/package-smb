@@ -79,6 +79,15 @@ class SmbTransport {
               Smb2Constants.SMB2_GLOBAL_CAP_LARGE_MTU) !=
           0;
 
+  /// Largest single READ the connection allows, regardless of the credits
+  /// available right now ([sendrecvPipelined] waits for those).
+  int get maximumReadRequestSize {
+    final negotiated = _negotiated;
+    if (negotiated == null) return 0;
+    final limit = min(config.readBufferSize, negotiated.getReceiveBufferSize());
+    return supportsMultiCredit ? limit : min(limit, 64936);
+  }
+
   int get maximumReadSize {
     final negotiated = _negotiated;
     if (negotiated == null) return 0;
@@ -114,6 +123,7 @@ class SmbTransport {
     for (final entry in pending) {
       if (!entry.completer.isCompleted) entry.completer.completeError(failure);
     }
+    _creditsChanged();
     onDisconnect?.call(this);
   }
 
@@ -193,8 +203,29 @@ class SmbTransport {
     return true;
   }
 
+  bool _receiving = false;
+
+  /// Runs on every socket data event. Only one receive loop may read the
+  /// socket at a time: with several requests in flight a second loop would
+  /// start parsing in the middle of the first one's message.
   void onListenReader() async {
     _lastReceivedAt = DateTime.now();
+    if (_receiving) return;
+    _receiving = true;
+    try {
+      await _receiveLoop();
+    } catch (e) {
+      if (config.debugPrint) print("SmbTransport receive failed: $e");
+      _markClosed(e);
+      try {
+        _socket.destroy();
+      } catch (_) {}
+    } finally {
+      _receiving = false;
+    }
+  }
+
+  Future<void> _receiveLoop() async {
     if (responses.isNotEmpty) {
       var key = await _peekKey();
       while (key != null) {
@@ -209,6 +240,7 @@ class SmbTransport {
               current =
                   current.getNextResponse() as ServerMessageBlock2Response?;
             }
+            _creditsChanged();
           }
           completer.response.setReceived();
           // bool isAsync = completer.response is ServerMessageBlock2 &&
@@ -221,13 +253,60 @@ class SmbTransport {
             // print("Recvd async");
           }
         } else {
-          print("Error complete response $key");
+          // Nobody waits for it (e.g. it timed out): skip the message so the
+          // next one is parsed from its start.
+          await _skipUnclaimed();
         }
         key = null;
         if (responses.isNotEmpty && _inp.available() > 0) {
           key = await _peekKey();
         }
       }
+    }
+  }
+
+  Future<void> _skipUnclaimed() async {
+    final size = ((_sbuf[1] & 0xFF) << 16) | Encdec.decUint16BE(_sbuf, 2);
+    final header = isSMB2()
+        ? Smb2Constants.SMB2_HEADER_LENGTH
+        : SmbConstants.SMB1_HEADER_LENGTH;
+    if (size > header) await _inp.skip(size - header);
+  }
+
+  // Credits come back with responses; senders that need more than are
+  // available wait here instead of failing.
+  final List<Completer<void>> _creditWaiters = [];
+
+  void _creditsChanged() {
+    final waiters = List.of(_creditWaiters);
+    _creditWaiters.clear();
+    for (final w in waiters) {
+      if (!w.isCompleted) w.complete();
+    }
+  }
+
+  int _creditCharge(CommonServerMessageBlockRequest request) {
+    var charge = 0;
+    for (CommonServerMessageBlockRequest? r = request;
+        r != null;
+        r = r.getNext()) {
+      charge += supportsMultiCredit ? max(1, r.getCreditCost()) : 1;
+    }
+    return charge;
+  }
+
+  Future<void> _awaitCredits(int charge) async {
+    final deadline =
+        DateTime.now().add(Duration(milliseconds: config.responseTimeout));
+    while (_creditWindow.available < charge) {
+      if (_closed) throw const SocketException('SMB connection closed');
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        throw SmbException('No SMB2 credits granted for $charge');
+      }
+      final waiter = Completer<void>();
+      _creditWaiters.add(waiter);
+      await waiter.future.timeout(left, onTimeout: () {});
     }
   }
 
@@ -263,7 +342,8 @@ class SmbTransport {
       });
 
       _inp = SocketReader2(socket, onListenReader,
-          debugPrint: config.debugPrintLowLevel);
+          debugPrint: config.debugPrintLowLevel,
+          stallTimeout: Duration(milliseconds: config.soTimeout));
       _out = SocketWriter(socket, debugPrint: config.debugPrintLowLevel);
     }
 
@@ -731,15 +811,54 @@ class SmbTransport {
     }
   }
 
+  /// Sends [request] without waiting for other requests on this connection:
+  /// several of these can be in flight at once (SMB2 READs while streaming).
+  /// The response is matched by MessageId; the request is never re-sent, and
+  /// it fails after `responseTimeout`, after which callers should reconnect.
+  /// SMB1 falls back to [sendrecv].
+  Future<T> sendrecvPipelined<T extends CommonServerMessageBlockResponse>(
+      CommonServerMessageBlockRequest request) async {
+    if (!isSMB2() || request is! ServerMessageBlock2Request) {
+      return sendrecv<T>(request, params: {RequestParam.NO_RETRY});
+    }
+    final response = (request as request2.Request).initResponse(config);
+    response.reset();
+    _negotiated?.setupRequest(request);
+    final completer = Completer<CommonServerMessageBlockResponse>();
+    int? mid;
+    await _send(request, (m) {
+      mid = m;
+      responses[m] = (response: response, completer: completer);
+    });
+    try {
+      return await completer.future
+          .timeout(Duration(milliseconds: config.responseTimeout)) as T;
+    } on TimeoutException {
+      responses.remove(mid);
+      rethrow;
+    }
+  }
+
   AtomicInteger nextMessageId = AtomicInteger(2);
 
   @protected
   Future<void> doSend(CommonServerMessageBlockRequest request,
-      [Set<RequestParam>? params]) async {
+          [Set<RequestParam>? params]) =>
+      _send(request, null);
+
+  /// [onPrepared] runs once the MessageId is assigned and before any byte is
+  /// written, so a response can never arrive before its waiter is registered.
+  Future<void> _send(CommonServerMessageBlockRequest request,
+      void Function(int mid)? onPrepared) async {
     if (_closed) {
       throw const SocketException('SMB connection closed');
     }
     if (request is ServerMessageBlock2Request) {
+      await _awaitCredits(_creditCharge(request));
+      // Everything from here to the socket write is synchronous, so credit
+      // and MessageId reservation and the write happen in the same order for
+      // concurrent senders.
+      if (_closed) throw const SocketException('SMB connection closed');
       _creditWindow.prepare(request,
           multiCredit: supportsMultiCredit, desiredCredits: _desiredCredits);
     }
@@ -760,6 +879,7 @@ class SmbTransport {
     if (config.debugPrint) {
       print("Send $request");
     }
+    onPrepared?.call(request.getMid());
     CommonServerMessageBlock smb = request as CommonServerMessageBlock;
     Uint8List buffer = getBufferCache().getBuffer();
     try {

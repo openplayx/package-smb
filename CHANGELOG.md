@@ -7,8 +7,16 @@
 - Configurable random-access read buffers, with a 1 MiB default.
 - Opt-in progressive reads through `SmbReadRamp`.
 - Read benchmarks, reproduction instructions and regression coverage.
+- SMB2 READ pipelining for files opened with a `SmbReadRamp`: after the first
+  probe read, up to 4 READs stay in flight ahead of the reader. Local Samba at
+  230 ms RTT / 100 Mbps: 24.5 -> 92.6 Mbps, first 8 MiB 3.1 s -> 1.7 s.
 
 ### Changed
+
+- The socket reader waits for data events instead of polling every 1 ms, and
+  fails only after `soTimeout` without any bytes (was ~3 s per message).
+- Writes made while another send flushes are queued instead of throwing, and
+  a single receive loop reads the socket; unclaimed responses are skipped.
 
 - Respect SMB 2.1 large-MTU limits and multi-credit request accounting.
 - Improve buffer copying, cached seeks, short reads and EOF handling.

@@ -20,6 +20,19 @@ class SmbReadRamp {
           ? medium
           : large;
 
+  /// READs kept in flight ahead of the reader, on top of the one being
+  /// consumed. The first small read stays alone so a metadata probe costs one
+  /// request; a sustained sequential read keeps several MiB in flight, so a
+  /// high-latency path (e.g. a remote Relay, ~200 ms) is limited by bandwidth
+  /// instead of by one request per round trip.
+  static const mediumDepth = 1;
+  static const largeDepth = 4;
+  int get pipelineDepth => _sequentialBytes < small
+      ? 0
+      : _sequentialBytes < warmBytes
+          ? mediumDepth
+          : largeDepth;
+
   void recordRead(int bytes) {
     RangeError.checkNotNegative(bytes, 'bytes');
     _sequentialBytes = min(warmBytes, _sequentialBytes + bytes);

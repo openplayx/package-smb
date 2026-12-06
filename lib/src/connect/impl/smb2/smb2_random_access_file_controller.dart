@@ -51,8 +51,15 @@ class Smb2RandomAccessFileController extends SmbRandomAccessFileController {
 
   @override
   Future<int> read(Uint8List buff, int offset, int length) {
-    return smbReadFromFile(file, tree, fileId, 0, buff, offset, 0, length);
+    return smbReadFromFile(file, tree, fileId, 0, buff, offset, 0, length,
+        pipelined: true);
   }
+
+  @override
+  bool get supportsConcurrentReads => tree.transport.isSMB2();
+
+  @override
+  int get maxReadSize => tree.transport.maximumReadRequestSize;
 
   @override
   Future<int> write(

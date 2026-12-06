@@ -94,16 +94,24 @@ Future<void> smbCloseFile(
 
 Future<int> smbReadFromFile(SmbFile file, SmbTree tree, Uint8List? fileId,
     int fid, Uint8List b, int position, int off, int len,
-    {bool largeReadX = false}) async {
+    {bool largeReadX = false, bool pipelined = false}) async {
   if (len == 0) return 0;
   if (tree.transport.isSMB2()) {
-    final count = min(len, tree.transport.maximumReadSize);
+    // Pipelined reads may run concurrently on the connection and wait for
+    // credits; the others keep the one-request-at-a-time path.
+    final count = min(
+        len,
+        pipelined
+            ? tree.transport.maximumReadRequestSize
+            : tree.transport.maximumReadSize);
     if (count <= 0) throw SmbException('No SMB2 read credits available');
     final request = Smb2ReadRequest(tree.config, fileId!, b, off,
         readLength: count, offset: position);
     tree.prepare(request);
-    final response = await tree.transport
-        .sendrecv<Smb2ReadResponse>(request, params: {RequestParam.NO_RETRY});
+    final response = pipelined
+        ? await tree.transport.sendrecvPipelined<Smb2ReadResponse>(request)
+        : await tree.transport.sendrecv<Smb2ReadResponse>(request,
+            params: {RequestParam.NO_RETRY});
     if (response.status == NtStatus.NT_STATUS_END_OF_FILE) return 0;
     if (response.status != NtStatus.NT_STATUS_OK) {
       throw SmbException.getMessageByCode(response.status);

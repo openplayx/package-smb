@@ -129,7 +129,22 @@ class SocketReader2 extends SocketReader {
   final bool debugPrint;
   late StreamSubscription _subscription;
 
-  SocketReader2(super._socket, Function update, {this.debugPrint = false}) {
+  /// A read fails when no bytes at all arrive for this long. It bounds a
+  /// stall, not a whole message: a 1 MiB READ on a slow link may take many
+  /// seconds and must still complete while bytes keep flowing.
+  final Duration stallTimeout;
+  Completer<void>? _arrival;
+  bool _ended = false;
+
+  void _wake() {
+    final arrival = _arrival;
+    _arrival = null;
+    if (arrival != null && !arrival.isCompleted) arrival.complete();
+  }
+
+  SocketReader2(super._socket, Function update,
+      {this.debugPrint = false,
+      this.stallTimeout = const Duration(seconds: 10)}) {
     _subscription = _socket.listen(
       (event) {
         if (debugPrint) {
@@ -138,12 +153,15 @@ class SocketReader2 extends SocketReader {
         }
         _chunks.add(event);
         _chunkBytes += event.length;
+        _wake();
         update();
       },
       onDone: () {
         if (debugPrint) {
           print("Smb Reader closed");
         }
+        _ended = true;
+        _wake();
         _socket.close();
       },
       // An aborted connection reports its error here; without a handler it
@@ -153,28 +171,33 @@ class SocketReader2 extends SocketReader {
         if (debugPrint) {
           print("Smb Reader error: $error");
         }
+        _ended = true;
+        _wake();
         _socket.destroy();
       },
       cancelOnError: true,
     );
   }
 
+  // Waits for socket data events instead of polling: no added latency per
+  // chunk, no CPU spent spinning, and no fixed ~3 s limit per message.
   @override
   Future<int> _readChunkFor(int bytes) async {
-    var readed = _readedBytes();
-    int n = 0;
-    while (bytes > readed) {
-      await Future.delayed(Duration(milliseconds: 1));
-      readed = _readedBytes();
-      n++;
-      if (n >= 3000) {
-        throw "Can't read $bytes from Socket!";
+    while (_readedBytes() < bytes) {
+      if (_ended) throw "Can't read $bytes from Socket: closed";
+      final arrival = _arrival ??= Completer<void>();
+      try {
+        await arrival.future.timeout(stallTimeout);
+      } on TimeoutException {
+        throw "Can't read $bytes from Socket: no data for ${stallTimeout.inSeconds} s";
       }
     }
-    return readed;
+    return _readedBytes();
   }
 
   Future close() async {
+    _ended = true;
+    _wake();
     await _subscription.cancel();
   }
 }

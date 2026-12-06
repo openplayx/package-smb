@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -33,6 +35,20 @@ abstract class SmbRandomAccessFileController {
 
   Future<int> read(Uint8List buff, int offset, int length);
   Future<int> write(List<int> buff, int position, int offset, int length);
+
+  /// Whether several [read] calls may be in flight at once (SMB2).
+  bool get supportsConcurrentReads => false;
+
+  /// Largest single [read] the connection accepts.
+  int get maxReadSize => tree.config.readBufferSize;
+}
+
+/// A READ issued ahead of the reader; [result] is the byte count.
+class _ReadAhead {
+  final int offset, length;
+  final Uint8List buffer;
+  final Future<int> result;
+  _ReadAhead(this.offset, this.length, this.buffer, this.result);
 }
 
 class SmbRandomAccessFile implements RandomAccessFile {
@@ -51,6 +67,34 @@ class SmbRandomAccessFile implements RandomAccessFile {
       [this._position = 0, this._readRamp])
       : _fileSize = file.size,
         _buffer = Uint8List(controller.tree.config.readBufferSize);
+
+  final Queue<_ReadAhead> _ahead = ListQueue();
+
+  int get _depth =>
+      controller.supportsConcurrentReads ? (_readRamp?.pipelineDepth ?? 0) : 0;
+
+  /// Dropped READs still complete on the wire; their result is ignored.
+  void _dropAhead() => _ahead.clear();
+
+  /// Keeps up to [_depth] READs in flight after [from] (or after the last one
+  /// already queued). Each gets its own buffer: a dropped READ may still
+  /// write into its buffer when its response arrives.
+  void _fillAhead(int from) {
+    final depth = _depth;
+    var next = _ahead.isEmpty ? from : _ahead.last.offset + _ahead.last.length;
+    while (_ahead.length < depth && next < _fileSize) {
+      final size = min(min(_readRamp!.readSize, controller.maxReadSize),
+          min(controller.tree.config.readBufferSize, _fileSize - next));
+      if (size <= 0) break;
+      final buffer = Uint8List(size);
+      final result = controller.read(buffer, next, size);
+      // Marks errors handled for READs that end up dropped; a READ that is
+      // consumed still reports its error to the reader.
+      unawaited(result.then((_) {}, onError: (Object _) {}));
+      _ahead.add(_ReadAhead(next, size, buffer, result));
+      next += size;
+    }
+  }
 
   Future<void> _init() {
     _checkOpen();
@@ -73,6 +117,7 @@ class SmbRandomAccessFile implements RandomAccessFile {
     try {
       await _opening;
     } finally {
+      _dropAhead();
       if (_inited) await controller.close();
       _clearReadBuffer();
     }
@@ -111,7 +156,7 @@ class SmbRandomAccessFile implements RandomAccessFile {
   int _bufferFilePosition = 0;
   int _bufferReadPosition = 0;
   int _bufferLength = 0;
-  final Uint8List _buffer;
+  Uint8List _buffer;
 
   void _clearReadBuffer() {
     _bufferReadPosition = 0;
@@ -120,11 +165,39 @@ class SmbRandomAccessFile implements RandomAccessFile {
 
   Future<int> _readToBuff(int offset) async {
     await _init();
-    int remainSize = _fileSize - offset;
     _checkOpen();
+    // A READ issued ahead that starts here is the next block; anything else
+    // queued belongs to a position the reader left.
+    while (_ahead.isNotEmpty && _ahead.first.offset != offset) {
+      _ahead.removeFirst();
+    }
+    if (_ahead.isNotEmpty) {
+      final ahead = _ahead.removeFirst();
+      int res;
+      try {
+        res = await ahead.result;
+      } catch (_) {
+        _dropAhead();
+        rethrow;
+      }
+      _checkOpen();
+      if (res < 0) res = 0;
+      if (res > ahead.length) {
+        _dropAhead();
+        throw FileSystemException('Invalid SMB read length', path);
+      }
+      _buffer = ahead.buffer;
+      _bufferFilePosition = offset;
+      _bufferReadPosition = 0;
+      _bufferLength = res;
+      if (res > 0) _fillAhead(offset + res);
+      return res;
+    }
+    final bufferSize = controller.tree.config.readBufferSize;
     int length = min(
-        remainSize, min(_buffer.length, _readRamp?.readSize ?? _buffer.length));
+        _fileSize - offset, min(bufferSize, _readRamp?.readSize ?? bufferSize));
     if (length <= 0) return 0;
+    if (_buffer.length < length) _buffer = Uint8List(bufferSize);
     int res = await controller.read(_buffer, offset, length);
     _checkOpen();
     if (res < 0) res = 0;
@@ -134,6 +207,7 @@ class SmbRandomAccessFile implements RandomAccessFile {
     _bufferFilePosition = offset;
     _bufferReadPosition = 0;
     _bufferLength = res;
+    if (res > 0) _fillAhead(offset + res);
     return res;
   }
 
@@ -281,6 +355,7 @@ class SmbRandomAccessFile implements RandomAccessFile {
     await _init(); //await initWrite();
     end ??= buffer.length;
     int length = end - start;
+    _dropAhead();
     await controller.write(buffer, _position, start, length);
     _fileSize += length;
     _clearReadBuffer();

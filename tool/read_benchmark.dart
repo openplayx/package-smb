@@ -13,7 +13,7 @@ Future<void> main(List<String> args) async {
     stderr
         .writeln('Usage: dart run tool/read_benchmark.dart PRIVATE_CONFIG.json '
             '[--buffer-kib=1024] [--seconds=30] [--offset=0] [--port=19445] '
-            '[--bytes-mib=256] [--first-fetch] [--verify-only]');
+            '[--bytes-mib=256] [--first-fetch] [--verify-only] [--ramp]');
     exitCode = 64;
     return;
   }
@@ -40,7 +40,10 @@ Future<void> main(List<String> args) async {
     try {
       final file = await connection.file(c['file'] as String);
       if (!file.isExists) throw StateError('Test file unavailable');
-      final reader = await connection.open(file);
+      // --ramp opens the file as the App does for playback: a progressive
+      // read ramp, which also enables READ pipelining on SMB2.
+      final reader = await connection.open(file,
+          readRamp: args.contains('--ramp') ? SmbReadRamp() : null);
       try {
         if (args.contains('--verify-only')) {
           for (final raw in c['checks'] as List<dynamic>) {
@@ -81,6 +84,8 @@ Future<void> main(List<String> args) async {
         var total = 0, reads = 0;
         int? firstReadMicros;
         int? firstFetchMicros;
+        // Startup: how long until the first 8 MiB (a few seconds of video).
+        int? first8MiBMicros;
         String? firstHash;
         while (watch.elapsedMilliseconds < seconds * 1000 && total < maxBytes) {
           final count = min(
@@ -102,6 +107,7 @@ Future<void> main(List<String> args) async {
               sha256.convert(b.sublist(0, min(b.length, 65536))).toString();
           total += b.length;
           reads++;
+          if (total >= 8 << 20) first8MiBMicros ??= watch.elapsedMicroseconds;
         }
         watch.stop();
         stdout.writeln(jsonEncode({
@@ -115,6 +121,8 @@ Future<void> main(List<String> args) async {
           'firstReadMs': (firstReadMicros ?? 0) / 1000,
           'firstFetchMs':
               firstFetchMicros == null ? null : firstFetchMicros / 1000,
+          'first8MiBMs':
+              first8MiBMicros == null ? null : first8MiBMicros / 1000,
           'fileOpenIncludedInTiming': !isolateFirstFetch,
           'processRssBytes': ProcessInfo.currentRss,
           'first64KiBSHA256': firstHash
