@@ -25,6 +25,7 @@ abstract class SocketReader {
   }
 
   Future<int> read(Uint8List buffer, int offset, int length) async {
+    if (length <= 0) return 0;
     var n = await _readChunkFor(length);
     if (n < length) {
       throw "Can't read $length from Socket";
@@ -67,6 +68,7 @@ abstract class SocketReader {
   }
 
   Future<int> skip(int bytes) async {
+    if (bytes <= 0) return 0;
     var read = await _readChunkFor(bytes);
     if (read < 0) {
       return -1;

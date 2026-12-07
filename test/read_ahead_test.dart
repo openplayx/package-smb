@@ -202,6 +202,22 @@ void main() {
     expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(250));
     peer.destroy();
   });
+
+  test('zero-length read and skip return 0 without touching empty chunks',
+      () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final accepted = Completer<Socket>();
+    server.listen(accepted.complete);
+    final socket = await Socket.connect(server.address, server.port);
+    addTearDown(socket.destroy);
+    final peer = await accepted.future;
+    addTearDown(peer.destroy);
+    final reader = SocketReader2(socket, () {});
+    expect(await reader.read(Uint8List(4), 0, 0), 0);
+    expect(await reader.skip(0), 0);
+    await reader.close();
+  });
 }
 
 class _Toggle extends LatencyController {
