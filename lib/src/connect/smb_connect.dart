@@ -18,6 +18,7 @@ import 'package:smb_connect/src/smb/authentication_type.dart';
 import 'package:smb_connect/src/smb/file_entry.dart';
 import 'package:smb_connect/src/smb/nt_status.dart';
 import 'package:smb_connect/src/smb/ntlm_password_authenticator.dart';
+import 'package:smb_connect/src/smb_constants.dart';
 import 'package:smb_connect/src/utils/base.dart';
 import 'package:smb_connect/src/utils/extensions.dart';
 import 'package:smb_connect/src/utils/strings.dart';
@@ -41,6 +42,7 @@ abstract class SmbConnect {
 
   static Future<bool> pingConnection({
     required String host,
+    int port = SmbConstants.DEFAULT_PORT,
     required String username,
     required String password,
     required String domain,
@@ -53,7 +55,7 @@ abstract class SmbConnect {
       bufferCacheSize: 0x1FFF,
       // debugPrint: debugPrint,
     );
-    SmbTransport transport = SmbTransport(config, host);
+    SmbTransport transport = SmbTransport(config, host, port);
     try {
       return await transport.ensureConnected();
     } finally {
@@ -65,9 +67,10 @@ abstract class SmbConnect {
     Configuration config,
     // Credentials credentials,
     String host, {
+    int port = SmbConstants.DEFAULT_PORT,
     Function(SmbConnect)? onDisconnect,
   }) async {
-    SmbTransport transport = SmbTransport(config, host);
+    SmbTransport transport = SmbTransport(config, host, port);
     if (!await transport.ensureConnected()) {
       throw "Can't connect to $host";
     }
@@ -90,6 +93,7 @@ abstract class SmbConnect {
 
   static Future<SmbConnect> connectAuth({
     required String host,
+    int port = SmbConstants.DEFAULT_PORT,
     required String username,
     required String password,
     required String domain,
@@ -117,6 +121,7 @@ abstract class SmbConnect {
               forceSmb1 ? DialectVersion.SMB1 : DialectVersion.SMB210,
         ),
         host,
+        port: port,
         onDisconnect: onDisconnect);
   }
 
