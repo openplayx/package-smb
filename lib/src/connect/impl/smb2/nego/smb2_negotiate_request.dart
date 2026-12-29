@@ -138,15 +138,19 @@ class Smb2NegotiateRequest
     if (negotiateContexts.isNotEmpty) {
       SMBUtil.writeInt4(
           dstIndex - getHeaderStart(), dst, negotitateContextOffsetOffset);
-      for (NegotiateContextRequest nc in negotiateContexts) {
+      for (int i = 0; i < negotiateContexts.length; i++) {
+        final nc = negotiateContexts[i];
         SMBUtil.writeInt2(nc.getContextType(), dst, dstIndex);
         int lenOffset = dstIndex + 2;
         dstIndex += 4;
         SMBUtil.writeInt4(0, dst, dstIndex);
         dstIndex += 4; // Reserved
-        int dataLen = ServerMessageBlock2.size8(nc.encode(dst, dstIndex));
+        int dataLen = nc.encode(dst, dstIndex);
         SMBUtil.writeInt2(dataLen, dst, lenOffset);
         dstIndex += dataLen;
+        if (i + 1 < negotiateContexts.length) {
+          dstIndex += pad8(dstIndex);
+        }
       }
     }
     return dstIndex - start;

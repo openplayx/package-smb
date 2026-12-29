@@ -101,7 +101,7 @@ class BaseConfiguration implements Configuration {
     this.debugPrintLowLevel = false,
     this.forceSmb1 = false,
     this.minimumVersion = DialectVersion.SMB1,
-    this.maximumVersion = DialectVersion.SMB210,
+    this.maximumVersion = DialectVersion.SMB311,
     this.isPort139FailoverEnabled = false,
     this.isUseBatching = false,
     this.isUseUnicode = true,

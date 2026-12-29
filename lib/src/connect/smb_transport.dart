@@ -98,6 +98,8 @@ class SmbTransport {
 
   SmbNegotiationResponse? _negotiated;
   Uint8List _preauthIntegrityHash = Uint8List(64);
+  Uint8List get preauthIntegrityHash =>
+      Uint8List.fromList(_preauthIntegrityHash);
 
   final Map<int, CompleteResponse> responses = {};
 
@@ -505,36 +507,35 @@ class SmbTransport {
       smb2neg.setRequestCredits(
           max(1, _desiredCredits - _credits.availablePermits()));
 
-      int reqLen = await _negotiateWrite(smb2neg, first != null);
       bool doPreauth = config.maximumVersion.atLeast(DialectVersion.SMB311);
       if (doPreauth) {
-        negoReqBuffer = Uint8List(reqLen);
-        byteArrayCopy(
-            src: _sbuf,
-            srcOffset: 4,
-            dst: negoReqBuffer,
-            dstOffset: 0,
-            length: reqLen);
+        smb2neg.setRetainPayload();
+      }
+      await _negotiateWrite(smb2neg, first != null);
+      if (doPreauth) {
+        negoReqBuffer = smb2neg.getRawPayload();
       }
 
       await _negotiatePeek();
 
+      final wireRespLen = Encdec.decUint32BE(_sbuf, 0) & 0xFFFFFF;
       r = smb2neg.initResponse(config);
       int respLen = r.decode(_sbuf, 4);
       r.setReceived();
-      _sbuf.fill();
 
       if (doPreauth) {
-        negoRespBuffer = Uint8List(respLen);
+        final preauthLen = wireRespLen > 0 ? wireRespLen : respLen;
+        negoRespBuffer = Uint8List(preauthLen);
         byteArrayCopy(
             src: _sbuf,
             srcOffset: 4,
             dst: negoRespBuffer,
             dstOffset: 0,
-            length: respLen);
+            length: preauthLen);
       } else {
         negoReqBuffer = null;
       }
+      _sbuf.fill();
       return SmbNegotiation(smb2neg, r, negoReqBuffer, negoRespBuffer);
     } finally {
       int grantedCredits = r?.getGrantedCredits() ?? 0;

@@ -100,6 +100,8 @@ abstract class SmbConnect {
     bool debugPrint = false,
     bool debugPrintLowLevel = false,
     bool forceSmb1 = false,
+    DialectVersion? minimumVersion,
+    DialectVersion? maximumVersion,
     int readBufferSize = 1024 * 1024,
     Function(SmbConnect)? onDisconnect,
   }) async {
@@ -117,8 +119,9 @@ abstract class SmbConnect {
           readBufferSize: readBufferSize,
           receiveBufferSize: readBufferSize,
           maximumBufferSize: readBufferSize + 4096,
-          maximumVersion:
-              forceSmb1 ? DialectVersion.SMB1 : DialectVersion.SMB210,
+          minimumVersion: minimumVersion ?? DialectVersion.SMB1,
+          maximumVersion: maximumVersion ??
+              (forceSmb1 ? DialectVersion.SMB1 : DialectVersion.SMB311),
         ),
         host,
         port: port,

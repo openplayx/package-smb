@@ -34,6 +34,11 @@ class Smb2Session extends SmbSession {
       return false;
     }
     var negoResp = transport.getNegotiatedResponse()! as Smb2NegotiateResponse;
+    final isSmb311 =
+        negoResp.getSelectedDialect()?.atLeast(DialectVersion.SMB311) == true;
+    if (isSmb311) {
+      preauthIntegrityHash = transport.preauthIntegrityHash;
+    }
 
     var token = negoResp.securityBuffer;
     int securityMode = ((negoResp.securityMode &
@@ -56,6 +61,18 @@ class Smb2Session extends SmbSession {
     // request1.credit = 512;
     Smb2SessionSetupResponse response1 = await transport
         .sendrecv(request1, params: {RequestParam.RETAIN_PAYLOAD});
+    if (isSmb311) {
+      final req1Payload = request1.getRawPayload();
+      if (req1Payload != null) {
+        preauthIntegrityHash = transport.calculatePreauthHash(
+            req1Payload, 0, req1Payload.length, preauthIntegrityHash);
+      }
+      final resp1Payload = response1.getRawPayload();
+      if (resp1Payload != null) {
+        preauthIntegrityHash = transport.calculatePreauthHash(
+            resp1Payload, 0, resp1Payload.length, preauthIntegrityHash);
+      }
+    }
     // sessId = response.getSessionId();
     if (config.debugPrint) {
       print("SessionId: ${response1.sessionId}");
@@ -78,6 +95,13 @@ class Smb2Session extends SmbSession {
     // request2.setRetainPayload();
     Smb2SessionSetupResponse response2 = await transport
         .sendrecv(request2, params: {RequestParam.RETAIN_PAYLOAD});
+    if (isSmb311) {
+      final req2Payload = request2.getRawPayload();
+      if (req2Payload != null) {
+        preauthIntegrityHash = transport.calculatePreauthHash(
+            req2Payload, 0, req2Payload.length, preauthIntegrityHash);
+      }
+    }
     token = response2.blob;
     if (config.debugPrint) {
       print("Smb session token2: ${token?.toHexString()}");
