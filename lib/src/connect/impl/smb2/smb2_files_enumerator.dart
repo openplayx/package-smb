@@ -51,7 +51,7 @@ class Smb2FilesEnumerator extends SmbFilesEnumerator {
         await tree.transport.sendrecv(createReq);
 
     if (createResp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(createResp.status);
+      throw SmbException.code(createResp.status);
     }
     _fileId = createResp.fileId;
     // _fileIndex = createResp.fil

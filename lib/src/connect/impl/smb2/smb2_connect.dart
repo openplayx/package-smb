@@ -182,7 +182,7 @@ class Smb2Connect extends SmbConnect {
         desiredAccess: desiredAccess,
         shareAccess: 0);
     if (req.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(req.status);
+      throw SmbException.code(req.status);
     }
     return SmbFile.notExists(file.path, file.uncPath, file.share);
   }

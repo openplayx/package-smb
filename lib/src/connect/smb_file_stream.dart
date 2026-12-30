@@ -114,7 +114,7 @@ Future<int> smbReadFromFile(SmbFile file, SmbTree tree, Uint8List? fileId,
             params: {RequestParam.NO_RETRY});
     if (response.status == NtStatus.NT_STATUS_END_OF_FILE) return 0;
     if (response.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(response.status);
+      throw SmbException.code(response.status);
     }
     if (response.dataLength > count) {
       throw SmbException('SMB2 read response exceeds requested length');

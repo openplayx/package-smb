@@ -44,7 +44,7 @@ class Smb2StreamConsumer extends SmbStreamConsumer {
       Smb2WriteResponse resp =
           await tree.transport.sendrecv(wr, params: {RequestParam.NO_RETRY});
       if (resp.status != NtStatus.NT_STATUS_OK) {
-        throw SmbException.getMessageByCode(resp.status);
+        throw SmbException.code(resp.status);
       }
       int cnt = resp.count;
       position += cnt;

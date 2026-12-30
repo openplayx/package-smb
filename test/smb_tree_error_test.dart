@@ -15,4 +15,14 @@ void main() {
     expect(err.statusCode, NtStatus.NT_STATUS_LOGON_FAILURE);
     expect(err.message, isNotEmpty);
   });
+
+  test('SmbException.code maps NT_STATUS_OBJECT_NAME_NOT_FOUND and BAD_NETWORK_NAME', () {
+    final notFound = SmbException.code(NtStatus.NT_STATUS_OBJECT_NAME_NOT_FOUND);
+    expect(notFound.statusCode, NtStatus.NT_STATUS_OBJECT_NAME_NOT_FOUND);
+    expect(notFound, isA<SmbException>());
+
+    final badShare = SmbException.code(NtStatus.NT_STATUS_BAD_NETWORK_NAME);
+    expect(badShare.statusCode, NtStatus.NT_STATUS_BAD_NETWORK_NAME);
+    expect(badShare, isA<SmbException>());
+  });
 }

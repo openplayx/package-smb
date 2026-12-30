@@ -34,7 +34,7 @@ class Smb2RandomAccessFileController extends SmbRandomAccessFileController {
         attrs: SmbConstants.ATTR_NORMAL);
 
     if (resp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(resp.status);
+      throw SmbException.code(resp.status);
     }
     fileId = resp.fileId;
     if (resp.status == NtStatus.NT_STATUS_OK && fileId != null) {
@@ -78,7 +78,7 @@ class Smb2RandomAccessFileController extends SmbRandomAccessFileController {
     Smb2WriteResponse resp =
         await tree.transport.sendrecv(wr, params: {RequestParam.NO_RETRY});
     if (resp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(resp.status);
+      throw SmbException.code(resp.status);
     }
     return resp.count;
   }
