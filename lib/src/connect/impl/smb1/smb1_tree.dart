@@ -7,6 +7,8 @@ import 'package:smb_connect/src/connect/impl/smb1/com/smb_com_tree_connect_and_x
 import 'package:smb_connect/src/connect/impl/smb1/com/smb_com_tree_connect_and_x_response.dart';
 import 'package:smb_connect/src/connect/impl/smb1/com/smb_com_tree_disconnect.dart';
 import 'package:smb_connect/src/connect/common/smb_negotiation_response.dart';
+import 'package:smb_connect/src/exceptions.dart';
+import 'package:smb_connect/src/smb/nt_status.dart';
 
 class Smb1Tree extends SmbTree {
   final Smb1Session _session;
@@ -33,6 +35,10 @@ class Smb1Tree extends SmbTree {
     session.prepareRequest(request);
 
     response = await transport.sendrecv(request, response: response);
+    if (response.errorCode != NtStatus.NT_STATUS_OK) {
+      throw SmbException.code(
+          response.errorCode, SmbException.getMessageByCode(response.errorCode));
+    }
     treeId = response.getTid();
   }
 

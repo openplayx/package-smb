@@ -104,7 +104,8 @@ class Smb2Connect extends SmbConnect {
       return SmbFile.notExists(path, uncPath, share);
     }
     if (createResp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(createResp.status);
+      throw SmbException.code(
+          createResp.status, SmbException.getMessageByCode(createResp.status));
     }
 
     var next = createResp.next;
@@ -214,7 +215,8 @@ class Smb2Connect extends SmbConnect {
             SmbConstants.FILE_SHARE_READ | SmbConstants.FILE_SHARE_WRITE,
         cmd: renameReq);
     if (resp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(resp.status);
+      throw SmbException.code(
+          resp.status, SmbException.getMessageByCode(resp.status));
     }
     return await file(dstPath);
   }
@@ -314,7 +316,8 @@ class Smb2Connect extends SmbConnect {
         sharing: SmbConstants.DEFAULT_SHARING,
         attrs: SmbConstants.ATTR_NORMAL);
     if (resp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(resp.status);
+      throw SmbException.code(
+          resp.status, SmbException.getMessageByCode(resp.status));
     }
 
     var tree = await shareTree(file.share);
@@ -335,7 +338,8 @@ class Smb2Connect extends SmbConnect {
         sharing: SmbConstants.DEFAULT_SHARING,
         attrs: SmbConstants.ATTR_NORMAL);
     if (resp.status != NtStatus.NT_STATUS_OK) {
-      throw SmbException.getMessageByCode(resp.status);
+      throw SmbException.code(
+          resp.status, SmbException.getMessageByCode(resp.status));
     }
     var tree = await shareTree(file.share);
     int position = append ? file.size : 0;

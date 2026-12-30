@@ -1,10 +1,13 @@
 import 'package:smb_connect/src/connect/impl/smb2/smb2_session.dart';
+import 'package:smb_connect/src/connect/impl/smb2/server_message_block2_response.dart';
 import 'package:smb_connect/src/connect/smb_transport.dart';
 import 'package:smb_connect/src/connect/smb_tree.dart';
 import 'package:smb_connect/src/connect/common/common_server_message_block_request.dart';
 import 'package:smb_connect/src/connect/impl/smb2/tree/smb2_tree_connect_request.dart';
 import 'package:smb_connect/src/connect/impl/smb2/tree/smb2_tree_disconnect_request.dart';
 import 'package:smb_connect/src/connect/common/tree_connect_response.dart';
+import 'package:smb_connect/src/exceptions.dart';
+import 'package:smb_connect/src/smb/nt_status.dart';
 
 class Smb2Tree extends SmbTree {
   final Smb2Session _session;
@@ -25,6 +28,12 @@ class Smb2Tree extends SmbTree {
     request = Smb2TreeConnectRequest(config, unc);
     session.prepareRequest(request);
     response = await transport.sendrecv(request);
+    if (response is ServerMessageBlock2Response) {
+      final status = (response as ServerMessageBlock2Response).status;
+      if (status != NtStatus.NT_STATUS_OK) {
+        throw SmbException.code(status, SmbException.getMessageByCode(status));
+      }
+    }
     treeId = response.getTid();
   }
 

@@ -166,8 +166,12 @@ class SmbException extends Error {
   }
 
   String message;
-  SmbException(this.message, [Object? e]);
+  final int? statusCode;
+  SmbException(this.message, [Object? e, this.statusCode]);
 
-  SmbException.code(int code, String? message)
-      : this(message ?? "Error code: $code");
+  SmbException.code(int code, [String? message])
+      : this(message ?? getMessageByCode(code), null, code);
+
+  @override
+  String toString() => 'SmbException($message)';
 }
