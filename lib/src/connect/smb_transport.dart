@@ -827,6 +827,9 @@ class SmbTransport {
   /// several of these can be in flight at once (SMB2 READs while streaming).
   /// The response is matched by MessageId; the request is never re-sent, and
   /// it fails after `responseTimeout`, after which callers should reconnect.
+  /// On a connection that was just transferring it fails as soon as nothing at
+  /// all has arrived for `soTimeout`. One that was quiet before gets the whole
+  /// time: the disk of the server may have to start first.
   /// SMB1 falls back to [sendrecv].
   Future<T> sendrecvPipelined<T extends CommonServerMessageBlockResponse>(
       CommonServerMessageBlockRequest request) async {
@@ -837,17 +840,36 @@ class SmbTransport {
     response.reset();
     _negotiated?.setupRequest(request);
     final completer = Completer<CommonServerMessageBlockResponse>();
+    final transferring = idleFor < const Duration(seconds: 1);
     int? mid;
     await _send(request, (m) {
       mid = m;
       responses[m] = (response: response, completer: completer);
     });
     try {
-      return await completer.future
-          .timeout(Duration(milliseconds: config.responseTimeout)) as T;
+      return await _answer(completer.future, transferring) as T;
     } on TimeoutException {
       responses.remove(mid);
       rethrow;
+    }
+  }
+
+  Future<R> _answer<R>(Future<R> answer, bool transferring) async {
+    final quiet = Duration(milliseconds: config.soTimeout);
+    final limit = Duration(milliseconds: config.responseTimeout);
+    final waited = Stopwatch()..start();
+    while (true) {
+      final left = limit - waited.elapsed;
+      final silent = quiet - idleFor;
+      final wait = transferring && silent < left ? silent : left;
+      if (wait <= Duration.zero) {
+        throw TimeoutException('No answer from the SMB server', waited.elapsed);
+      }
+      try {
+        return await answer.timeout(wait);
+      } on TimeoutException {
+        // Something else may have arrived meanwhile.
+      }
     }
   }
 

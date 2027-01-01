@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:smb_connect/src/connect/impl/base_configuration.dart';
@@ -100,7 +101,9 @@ void main() {
       credentials: NtlmPasswordAuthenticator(),
       username: '',
       password: '',
-      domain: '');
+      domain: '',
+      soTimeout: 1000,
+      responseTimeout: 4000);
 
   Future<(SmbTransport, List<Object?>)> connect(_Server server) async {
     final transport = SmbTransport(config, '127.0.0.1', server._server.port);
@@ -184,5 +187,53 @@ void main() {
     expect(second.isClosed, isFalse);
     expect(disconnects, isEmpty);
     await second.close();
+  });
+
+  test('a transfer that goes silent is given up early', () async {
+    final server = await _Server.start((socket, id, number) {
+      if (number == 1) socket.add(_Server.read(id));
+    });
+    final (transport, _) = await connect(server);
+    final results = read(transport, 2);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(results.single, isA<Smb2ReadResponse>());
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    expect(results, hasLength(2));
+    expect(results.last, isA<TimeoutException>());
+    await transport.close();
+  });
+
+  test('a slow transfer is waited for', () async {
+    final server = await _Server.start((socket, id, number) async {
+      // The second answer comes late, while the first one is arriving.
+      if (number == 1) {
+        final answer = _Server.read(id);
+        for (var at = 0; at < answer.length; at += 16384) {
+          socket.add(answer.sublist(at, min(at + 16384, answer.length)));
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        }
+        socket.add(_Server.read(id + 1));
+      }
+    });
+    final (transport, disconnects) = await connect(server);
+    final results = read(transport, 2);
+    await Future<void>.delayed(const Duration(milliseconds: 2600));
+    expect(results, hasLength(2));
+    expect(results, everyElement(isA<Smb2ReadResponse>()));
+    expect(disconnects, isEmpty);
+    await transport.close();
+  });
+
+  test('a server that was quiet may take longer to answer', () async {
+    final server = await _Server.start((socket, id, number) async {
+      await Future<void>.delayed(const Duration(milliseconds: 2000));
+      socket.add(_Server.read(id));
+    });
+    final (transport, _) = await connect(server);
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    final results = read(transport, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    expect(results.single, isA<Smb2ReadResponse>());
+    await transport.close();
   });
 }

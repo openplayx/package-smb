@@ -27,6 +27,9 @@
 
 - A connection that ends in the middle of an answer fails the waiting request
   at once. It used to wait for `responseTimeout` (30 s).
+- A transfer that goes silent between two answers is given up after `soTimeout`
+  (10 s) like one that goes silent in the middle of an answer. A server that
+  was quiet before still has `responseTimeout` to answer.
 
 ## 0.0.9
 
