@@ -105,8 +105,10 @@ void main() {
       soTimeout: 1000,
       responseTimeout: 4000);
 
-  Future<(SmbTransport, List<Object?>)> connect(_Server server) async {
-    final transport = SmbTransport(config, '127.0.0.1', server._server.port);
+  Future<(SmbTransport, List<Object?>)> connect(_Server server,
+      [BaseConfiguration? other]) async {
+    final transport =
+        SmbTransport(other ?? config, '127.0.0.1', server._server.port);
     final disconnects = <Object?>[];
     transport.onDisconnect = disconnects.add;
     expect(await transport.ensureConnected(), isTrue);
@@ -201,6 +203,31 @@ void main() {
     expect(results, hasLength(2));
     expect(results.last, isA<TimeoutException>());
     await transport.close();
+  });
+
+  test('a silent connection also ends requests that came later', () async {
+    final server = await _Server.start((socket, id, number) {
+      if (number == 1) socket.add(_Server.read(id));
+    });
+    final (transport, disconnects) = await connect(
+        server,
+        BaseConfiguration(
+            credentials: NtlmPasswordAuthenticator(),
+            username: '',
+            password: '',
+            domain: '',
+            soTimeout: 1500,
+            responseTimeout: 6000));
+    final first = read(transport, 2);
+    // Alone, this one would get the whole response timeout.
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    final later = read(transport, 1);
+    expect(first, hasLength(1));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(first, hasLength(2));
+    expect(later, hasLength(1));
+    expect(transport.isClosed, isTrue);
+    expect(disconnects, hasLength(1));
   });
 
   test('a slow transfer is waited for', () async {

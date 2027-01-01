@@ -863,7 +863,15 @@ class SmbTransport {
       final silent = quiet - idleFor;
       final wait = transferring && silent < left ? silent : left;
       if (wait <= Duration.zero) {
-        throw TimeoutException('No answer from the SMB server', waited.elapsed);
+        final error =
+            TimeoutException('No answer from the SMB server', waited.elapsed);
+        if (idleFor >= quiet) {
+          // The connection is dead, not only slow: what else waits on it must
+          // not wait for a time limit of its own.
+          _markClosed(error);
+          _socket.destroy();
+        }
+        throw error;
       }
       try {
         return await answer.timeout(wait);
