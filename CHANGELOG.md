@@ -23,6 +23,11 @@
 - Standardize public documentation and remove deployment details and media
   fingerprints from published benchmark results.
 
+### Fixed
+
+- A connection that ends in the middle of an answer fails the waiting request
+  at once. It used to wait for `responseTimeout` (30 s).
+
 ## 0.0.9
 
 ### Fixed

@@ -233,7 +233,18 @@ class SmbTransport {
       while (key != null) {
         var completer = responses.remove(key);
         if (completer != null) {
-          await _doRecv(completer.response);
+          try {
+            await _doRecv(completer.response);
+          } catch (e) {
+            // The connection broke off in the middle of this answer. It is no
+            // longer in [responses], so [_markClosed] would leave its request
+            // waiting for the whole response timeout.
+            if (!completer.completer.isCompleted) {
+              completer.completer
+                  .completeError(SocketException('SMB connection closed: $e'));
+            }
+            rethrow;
+          }
           if (completer.response is ServerMessageBlock2Response) {
             ServerMessageBlock2Response? current =
                 completer.response as ServerMessageBlock2Response;
