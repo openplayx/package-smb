@@ -63,7 +63,7 @@ class SmbTransport {
 
   late Socket _socket;
   late SocketReader2 _inp;
-  late SocketWriter _out;
+  SocketWriter? _out;
 
   late final bool _signingEnforced;
   // ignore: prefer_final_fields
@@ -126,6 +126,7 @@ class SmbTransport {
       if (!entry.completer.isCompleted) entry.completer.completeError(failure);
     }
     _creditsChanged();
+    _out?.abort();
     onDisconnect?.call(this);
   }
 
@@ -144,7 +145,7 @@ class SmbTransport {
     _markClosed();
     await _inp.close();
     // await _out.close();
-    await _socket.close();
+    await closeSocket(_socket);
   }
 
   SmbNegotiationResponse? getNegotiatedResponse() => _negotiated;
@@ -201,7 +202,7 @@ class SmbTransport {
       print("SmbTransport was disconnect call");
     }
     _markClosed();
-    await _socket.close();
+    await closeSocket(_socket);
     return true;
   }
 
@@ -356,7 +357,8 @@ class SmbTransport {
 
       _inp = SocketReader2(socket, onListenReader,
           debugPrint: config.debugPrintLowLevel,
-          stallTimeout: Duration(milliseconds: config.soTimeout));
+          stallTimeout: Duration(milliseconds: config.soTimeout),
+          onEnd: _markClosed);
       _out = SocketWriter(socket, debugPrint: config.debugPrintLowLevel);
     }
 
@@ -483,8 +485,8 @@ class SmbTransport {
     Encdec.encUint32BE(n & 0xFFFF, _sbuf, 0);
 
     /// 4 int ssn msg header */
-    _out.write(_sbuf, 0, 4 + n);
-    await _out.flush();
+    _out!.write(_sbuf, 0, 4 + n);
+    await _out!.flush();
     _sbuf.fill();
     return n;
   }
@@ -840,6 +842,8 @@ class SmbTransport {
     response.reset();
     _negotiated?.setupRequest(request);
     final completer = Completer<CommonServerMessageBlockResponse>();
+    // Nobody waits for it when the connection ends while it is being sent.
+    completer.future.ignore();
     final transferring = idleFor < const Duration(seconds: 1);
     int? mid;
     await _send(request, (m) {
@@ -933,8 +937,8 @@ class SmbTransport {
       //
       // For some reason this can sometimes get broken up into another
       // "NBSS Continuation Message" frame according to WireShark
-      _out.write(buffer, 0, 4 + n);
-      await _out.flush();
+      _out!.write(buffer, 0, 4 + n);
+      await _out!.flush();
     } finally {
       getBufferCache().releaseBuffer(buffer);
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -17,6 +18,13 @@ class SocketWriter {
   // [_pending] and that flush drains them, in order, before it completes.
   final List<Uint8List> _pending = [];
   Future<void>? _flushing;
+  final _aborted = Completer<void>();
+
+  /// Ends a flush that is in progress with an error. By itself it would never
+  /// complete once the socket is destroyed.
+  void abort() {
+    if (!_aborted.isCompleted) _aborted.complete();
+  }
 
   /// Synchronous so a write to a closed socket throws to the caller instead of
   /// becoming an unhandled async error (which left requests waiting on
@@ -44,7 +52,10 @@ class SocketWriter {
   Future<void> _drain() async {
     try {
       while (true) {
-        await _socket.flush();
+        await Future.any([_socket.flush(), _aborted.future]);
+        if (_aborted.isCompleted) {
+          throw const SocketException('SMB connection closed');
+        }
         if (_pending.isEmpty) break;
         for (final buf in _pending) {
           _socket.add(buf);
@@ -53,6 +64,7 @@ class SocketWriter {
       }
       lastWrite = 0;
     } finally {
+      _pending.clear();
       _flushing = null;
     }
   }

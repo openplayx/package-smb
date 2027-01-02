@@ -127,6 +127,17 @@ class SocketReader1 extends SocketReader {
   }
 }
 
+/// Closes [socket], also during a flush: dart:io refuses to close it then, and
+/// it would stay open. Neither that flush nor [Socket.done] ever completes
+/// after that.
+Future<void> closeSocket(Socket socket) async {
+  try {
+    await socket.close();
+  } on StateError {
+    socket.destroy();
+  }
+}
+
 class SocketReader2 extends SocketReader {
   final bool debugPrint;
   late StreamSubscription _subscription;
@@ -138,6 +149,10 @@ class SocketReader2 extends SocketReader {
   Completer<void>? _arrival;
   bool _ended = false;
 
+  /// Called when the connection has ended, with the error if it broke.
+  /// [Socket.done] does not tell it when something was being sent.
+  final void Function(Object? error)? onEnd;
+
   void _wake() {
     final arrival = _arrival;
     _arrival = null;
@@ -146,7 +161,8 @@ class SocketReader2 extends SocketReader {
 
   SocketReader2(super._socket, Function update,
       {this.debugPrint = false,
-      this.stallTimeout = const Duration(seconds: 10)}) {
+      this.stallTimeout = const Duration(seconds: 10),
+      this.onEnd}) {
     _subscription = _socket.listen(
       (event) {
         if (debugPrint) {
@@ -164,11 +180,12 @@ class SocketReader2 extends SocketReader {
         }
         _ended = true;
         _wake();
-        _socket.close();
+        // Not before the socket is closed: what has arrived is still parsed.
+        closeSocket(_socket)
+            .then((_) => onEnd?.call(null), onError: (e) => onEnd?.call(e));
       },
       // An aborted connection reports its error here; without a handler it
-      // escaped as an unhandled exception. Destroying the socket completes
-      // `done`, which marks the transport closed.
+      // escaped as an unhandled exception.
       onError: (Object error) {
         if (debugPrint) {
           print("Smb Reader error: $error");
@@ -176,6 +193,7 @@ class SocketReader2 extends SocketReader {
         _ended = true;
         _wake();
         _socket.destroy();
+        onEnd?.call(error);
       },
       cancelOnError: true,
     );
