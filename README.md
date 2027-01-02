@@ -146,7 +146,9 @@ try {
 ```
 
 The ramp progresses from 64 KiB to 256 KiB after 64 KiB has been consumed, then
-to 1 MiB after 320 KiB total. Each reader needs its own ramp. Uncached seeks
+to 1 MiB after 320 KiB total. It requests no more ahead than the connection
+delivers in a second, with smaller reads on a slow one: requests cannot be
+taken back, and after a seek they arrive first. Each reader needs its own ramp. Uncached seeks
 reset progress; cached seeks reuse existing data. Omitting `readRamp` keeps
 fixed-size reads.
 

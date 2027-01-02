@@ -48,6 +48,7 @@ class _ReadAhead {
   final int offset, length;
   final Uint8List buffer;
   final Future<int> result;
+  bool arrived = false;
   _ReadAhead(this.offset, this.length, this.buffer, this.result);
 }
 
@@ -73,6 +74,33 @@ class SmbRandomAccessFile implements RandomAccessFile {
   int get _depth =>
       controller.supportsConcurrentReads ? (_readRamp?.pipelineDepth ?? 0) : 0;
 
+  /// What the READs sent ahead still have to deliver.
+  int get _inFlight => _ahead.fold(0, (n, r) => r.arrived ? n : n + r.length);
+
+  /// The shortest time in which each connection answered: its round trip, as
+  /// opening a file moves next to nothing.
+  static final _roundTrips = Expando<Duration>();
+  Duration get _roundTrip => _roundTrips[controller.tree] ?? Duration.zero;
+  void _answeredIn(Duration time) {
+    final known = _roundTrips[controller.tree];
+    if (known == null || time < known) _roundTrips[controller.tree] = time;
+  }
+
+  /// Sends a READ and tells the ramp how long its answer took.
+  Future<int> _request(Uint8List buffer, int offset, int length) async {
+    final ramp = _readRamp;
+    if (ramp == null) return controller.read(buffer, offset, length);
+    final toCome = _inFlight + length;
+    final clock = Stopwatch()..start();
+    final count = await controller.read(buffer, offset, length);
+    final time = clock.elapsed;
+    if (count == length) {
+      ramp.recordTransfer(toCome, time, roundTrip: _roundTrip);
+      _answeredIn(time);
+    }
+    return count;
+  }
+
   /// Dropped READs still complete on the wire; their result is ignored.
   void _dropAhead() => _ahead.clear();
 
@@ -86,12 +114,17 @@ class SmbRandomAccessFile implements RandomAccessFile {
       final size = min(min(_readRamp!.readSize, controller.maxReadSize),
           min(controller.tree.config.readBufferSize, _fileSize - next));
       if (size <= 0) break;
+      // One is always under way, or a slow connection would fall silent.
+      final inFlight = _inFlight;
+      if (inFlight > 0 && !_readRamp.allowsAhead(inFlight, size)) break;
       final buffer = Uint8List(size);
-      final result = controller.read(buffer, next, size);
+      final result = _request(buffer, next, size);
+      final ahead = _ReadAhead(next, size, buffer, result);
       // Marks errors handled for READs that end up dropped; a READ that is
       // consumed still reports its error to the reader.
-      unawaited(result.then((_) {}, onError: (Object _) {}));
-      _ahead.add(_ReadAhead(next, size, buffer, result));
+      unawaited(result.then((_) => ahead.arrived = true,
+          onError: (Object _) => ahead.arrived = true));
+      _ahead.add(ahead);
       next += size;
     }
   }
@@ -99,7 +132,9 @@ class SmbRandomAccessFile implements RandomAccessFile {
   Future<void> _init() {
     _checkOpen();
     return _opening ??= () async {
+      final clock = Stopwatch()..start();
       final size = await controller.open();
+      _answeredIn(clock.elapsed);
       if (size == null) throw FileSystemException('Cannot open SMB file', path);
       _fileSize = size;
       _inited = true;
@@ -198,7 +233,7 @@ class SmbRandomAccessFile implements RandomAccessFile {
         _fileSize - offset, min(bufferSize, _readRamp?.readSize ?? bufferSize));
     if (length <= 0) return 0;
     if (_buffer.length < length) _buffer = Uint8List(bufferSize);
-    int res = await controller.read(_buffer, offset, length);
+    int res = await _request(_buffer, offset, length);
     _checkOpen();
     if (res < 0) res = 0;
     if (res > length) {

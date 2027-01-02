@@ -31,7 +31,10 @@ class LatencyController extends SmbRandomAccessFileController {
   bool get supportsConcurrentReads => true;
 
   @override
-  Future<int?> open() async => file.size;
+  Future<int?> open() async {
+    await Future<void>.delayed(rtt);
+    return file.size;
+  }
 
   @override
   Future<void> close() async {}
@@ -82,7 +85,7 @@ void main() {
 
   test('pipelining cuts the time of a warm stream on a high-latency path',
       () async {
-    final data = pattern(32 * 1024 * 1024);
+    final data = pattern(64 * 1024 * 1024);
     Future<Duration> timeRead(bool concurrent) async {
       final c = _Toggle(data, concurrent);
       final f = SmbRandomAccessFile(c.file, c, 0, SmbReadRamp());

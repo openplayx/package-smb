@@ -10,6 +10,8 @@
 - SMB2 READ pipelining for files opened with a `SmbReadRamp`: after the first
   probe read, up to 4 READs stay in flight ahead of the reader. Local Samba at
   230 ms RTT / 100 Mbps: 24.5 -> 92.6 Mbps, first 8 MiB 3.1 s -> 1.7 s.
+- A `SmbReadRamp` measures the connection and requests no more ahead than it
+  delivers in a second, so that a seek on a slow line is answered soon.
 
 ### Changed
 
