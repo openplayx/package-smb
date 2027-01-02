@@ -123,7 +123,7 @@ class NtlmPasswordAuthenticator implements Credentials {
                   element.objectIdentifierAsString ==
                   NtlmContext.NTLMSSP_OID.objectIdentifierAsString) ==
               null) {
-        throw SmbUnsupportedOperationException(
+        throw SmbServerException(SmbServerProblem.signInMethod,
             "Server does not support NTLM authentication");
       }
     }

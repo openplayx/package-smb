@@ -94,7 +94,7 @@ Future<void> smbCloseFile(
 
 Future<int> smbReadFromFile(SmbFile file, SmbTree tree, Uint8List? fileId,
     int fid, Uint8List b, int position, int off, int len,
-    {bool largeReadX = false, bool pipelined = false}) async {
+    {bool pipelined = false}) async {
   if (len == 0) return 0;
   if (tree.transport.isSMB2()) {
     // Pipelined reads may run concurrently on the connection and wait for
@@ -138,7 +138,9 @@ Future<int> smbReadFromFile(SmbFile file, SmbTree tree, Uint8List? fileId,
       request.minCount = 1024;
       request.maxCount = 1024;
       request.remaining = 1024;
-    } else if (largeReadX) {
+    } else {
+      // For a file this field holds the upper half of the length, and older
+      // servers refuse what is too long.
       request.maxCount = r & 0xFFFF;
       request.setOpenTimeout((r >> 16) & 0xFFFF);
     }
@@ -146,6 +148,11 @@ Future<int> smbReadFromFile(SmbFile file, SmbTree tree, Uint8List? fileId,
     response = await tree.transport
         .sendrecv(request, response: response, params: {RequestParam.NO_RETRY});
     // th.send(request, response: response, params: {RequestParam.NO_RETRY});
+    if (response.errorCode != NtStatus.NT_STATUS_OK &&
+        response.errorCode != NtStatus.NT_STATUS_BUFFER_OVERFLOW &&
+        response.errorCode != NtStatus.NT_STATUS_END_OF_FILE) {
+      throw SmbException.code(SmbException.getStatusByCode(response.errorCode));
+    }
     n = response.getDataLength();
     // } catch (se) {
     //   //SmbException

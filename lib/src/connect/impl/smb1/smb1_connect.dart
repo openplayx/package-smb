@@ -203,15 +203,12 @@ class Smb1Connect extends SmbConnect {
         sharing: SmbConstants.DEFAULT_SHARING,
         attrs: SmbConstants.ATTR_NORMAL);
 
-    DcerpcSmb1 dcerpc = DcerpcSmb1(transport, tree, shareFile.$1);
-
     final msrpc = MsrpcShareEnum(host);
-
-    final res = await dcerpc.sendrecv(msrpc);
-    if (!res) {
-      return [];
+    try {
+      await DcerpcSmb1(transport, tree, shareFile.$1).sendrecv(msrpc);
+    } finally {
+      if (!transport.isClosed) await _closeFile(share, path, shareFile.$1);
     }
-    await _closeFile(share, path, shareFile.$1);
 
     SmbFile folder = SmbFile("/", uncPath, share, 0, 0, 0, 0, 0, true);
 
@@ -265,7 +262,7 @@ class Smb1Connect extends SmbConnect {
       await tree.transport.sendrecv(req, response: resp);
 
       if (resp.errorCode != 0) {
-        throw "Can't open file $path";
+        throw SmbException.code(SmbException.getStatusByCode(resp.errorCode));
       }
 
       fid = resp.fid;
@@ -278,7 +275,7 @@ class Smb1Connect extends SmbConnect {
       await tree.transport.sendrecv(req, response: resp);
 
       if (resp.errorCode != 0) {
-        throw "Can't open file $path";
+        throw SmbException.code(SmbException.getStatusByCode(resp.errorCode));
       }
 
       fid = resp.getFid();

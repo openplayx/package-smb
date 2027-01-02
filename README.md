@@ -1,8 +1,8 @@
 # package-smb
 
 A native SMB/CIFS client library for Dart, with streaming and asynchronous
-random-access file operations. Supported dialects include SMB 1.0/CIFS, SMB 2.0
-and SMB 2.1.
+random-access file operations. Supported dialects are SMB 1.0/CIFS, SMB 2.0,
+SMB 2.1 and SMB 3, including SMB 3 encryption.
 
 The repository is named `package-smb`; the Dart package and import namespace
 remain `smb_connect` for compatibility.

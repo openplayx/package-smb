@@ -22,6 +22,9 @@ typedef DcerpcException = Exception;
 class SmbConnectException extends Error {
   String message;
   SmbConnectException(this.message, [Object? e]);
+
+  @override
+  String toString() => '$runtimeType($message)';
 }
 
 class NbtException extends SmbConnectException {
@@ -105,6 +108,31 @@ class NdrException extends SmbConnectException {
   static const String NO_NULL_REF = "ref pointer cannot be null";
   static const String INVALID_CONFORMANCE = "invalid array conformance";
   NdrException(super.message);
+}
+
+/// What keeps this client from using a server, when it is not the account.
+enum SmbServerProblem {
+  /// The server ended the connection before it said anything, e.g. because
+  /// only some addresses may connect.
+  closed,
+
+  /// The server only speaks versions older than NT LM 0.12 (SMB1).
+  oldProtocol,
+
+  /// The server and this client have no version or setting in common.
+  unsupported,
+
+  /// The server does not accept a user name and password (NTLM).
+  signInMethod,
+
+  /// The server does not say which shares it has. They can still be opened by
+  /// name.
+  shareList,
+}
+
+class SmbServerException extends SmbException {
+  SmbServerException(this.problem, String message) : super(message);
+  final SmbServerProblem problem;
 }
 
 class SmbException extends Error {

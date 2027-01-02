@@ -7,6 +7,7 @@ import 'package:smb_connect/src/connect/impl/smb2/session/smb2_session_setup_req
 import 'package:smb_connect/src/connect/impl/smb2/session/smb2_session_setup_response.dart';
 import 'package:smb_connect/src/connect/impl/smb2/smb2_constants.dart';
 import 'package:smb_connect/src/connect/impl/smb2/smb2_signing_digest.dart';
+import 'package:smb_connect/src/connect/impl/smb2/smb3_encryption.dart';
 import 'package:smb_connect/src/connect/smb_session.dart';
 import 'package:smb_connect/src/dialect_version.dart';
 import 'package:smb_connect/src/exceptions.dart';
@@ -78,12 +79,15 @@ class Smb2Session extends SmbSession {
       print("SessionId: ${response1.sessionId}");
     }
     token = response1.blob;
-
-    if (config.debugPrint) {
-      print("Smb session token1: ${token?.toHexString()}");
+    if (token == null) {
+      throw SmbAuthException(SmbException.getMessageByCode(response1.status));
     }
 
-    token = createToken(ctx, token!);
+    if (config.debugPrint) {
+      print("Smb session token1: ${token.toHexString()}");
+    }
+
+    token = createToken(ctx, token);
     if (config.debugPrint) {
       print("Smb session createToken1: ${token?.toHexString()}");
     }
@@ -127,7 +131,9 @@ class Smb2Session extends SmbSession {
             "Context is established SessionId=$sessionId (${sessionId.toRadixString(16)}), SessionKey=${sessionKey?.toHexString()}");
       }
       bool signed = response2.isSigned();
-      if (!anonymous && (isSignatureSetupRequired() || signed)) {
+      // A guest has no key to sign or encrypt with.
+      final guest = anonymous || response2.isLoggedInAsGuest();
+      if (!guest && (isSignatureSetupRequired() || signed)) {
         if (signingKey != null) {
           Smb2SigningDigest dgst = Smb2SigningDigest(
               sessionKey!, negoResp.dialectRevision, preauthIntegrityHash);
@@ -151,6 +157,15 @@ class Smb2Session extends SmbSession {
         } else if (Configuration.isSigningEnabled) {
           throw SmbException("Signing enabled but no session key available");
         }
+      }
+      if (!guest && negoResp.supportsEncryption && signingKey != null) {
+        transport.addEncryption(Smb3Encryption(
+          sessionId: sessionId,
+          dialect: negoResp.dialectRevision,
+          cipher: negoResp.selectedCipher,
+          sessionKey: signingKey,
+          preauthIntegrityHash: preauthIntegrityHash ?? Uint8List(0),
+        )..active = response2.isEncryptionRequired());
       }
       return true;
     }

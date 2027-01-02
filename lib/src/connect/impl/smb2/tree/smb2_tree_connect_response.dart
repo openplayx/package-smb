@@ -10,6 +10,8 @@ import 'package:smb_connect/src/utils/base.dart';
 
 class Smb2TreeConnectResponse extends ServerMessageBlock2Response
     implements TreeConnectResponse {
+  static const int SMB2_SHAREFLAG_ENCRYPT_DATA = 0x8000;
+
   int shareType = 0;
   int shareFlags = 0;
   int capabilities = 0;

@@ -70,6 +70,9 @@ class Smb2SessionSetupResponse extends ServerMessageBlock2Response {
     return bufferIndex - start;
   }
 
+  bool isEncryptionRequired() =>
+      (_sessionFlags & SMB2_SESSION_FLAG_ENCRYPT_DATA) != 0;
+
   bool isLoggedInAsGuest() {
     return (_sessionFlags &
             (SMB2_SESSION_FLAGS_IS_GUEST | SMB2_SESSION_FLAGS_IS_NULL)) !=

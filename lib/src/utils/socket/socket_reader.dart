@@ -20,6 +20,17 @@ abstract class SocketReader {
 
   Future<int> _readChunkFor(int bytes);
 
+  /// Puts [bytes] in front of what has not been read yet.
+  void unread(Uint8List bytes) {
+    if (_chunkOffset > 0) {
+      _chunks[0] = Uint8List.sublistView(_chunks[0], _chunkOffset);
+      _chunkBytes -= _chunkOffset;
+      _chunkOffset = 0;
+    }
+    _chunks.insert(0, bytes);
+    _chunkBytes += bytes.length;
+  }
+
   int available() {
     return _chunkBytes - _chunkOffset;
   }
@@ -204,12 +215,12 @@ class SocketReader2 extends SocketReader {
   @override
   Future<int> _readChunkFor(int bytes) async {
     while (_readedBytes() < bytes) {
-      if (_ended) throw "Can't read $bytes from Socket: closed";
+      if (_ended) throw const SocketException('SMB connection closed');
       final arrival = _arrival ??= Completer<void>();
       try {
         await arrival.future.timeout(stallTimeout);
       } on TimeoutException {
-        throw "Can't read $bytes from Socket: no data for ${stallTimeout.inSeconds} s";
+        throw TimeoutException('No data from the SMB server', stallTimeout);
       }
     }
     return _readedBytes();

@@ -44,7 +44,8 @@ void main() {
 
     final ctxOffset = SMBUtil.readInt4(buf, Smb2Constants.SMB2_HEADER_LENGTH + 28);
     final ctxCount = SMBUtil.readInt2(buf, Smb2Constants.SMB2_HEADER_LENGTH + 32);
-    expect(ctxCount, 1);
+    // Preauthentication integrity and encryption.
+    expect(ctxCount, 2);
     expect(ctxOffset, greaterThan(0));
 
     final ctxType = SMBUtil.readInt2(buf, ctxOffset);

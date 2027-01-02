@@ -240,13 +240,22 @@ class Smb2Connect extends SmbConnect {
     tree.prepare(createReq);
     final resp = await tree.transport.sendrecv<Smb2CreateResponse>(createReq);
 
-    DcerpcSmb2 dcerpc = DcerpcSmb2(transport, tree, resp);
+    if (resp.status != NtStatus.NT_STATUS_OK) {
+      throw resp.status == NtStatus.NT_STATUS_ACCESS_DENIED
+          ? SmbException.code(resp.status)
+          : SmbServerException(SmbServerProblem.shareList,
+              SmbException.getMessageByCode(resp.status));
+    }
 
     final msrpc = MsrpcShareEnum(host);
-
-    final res = await dcerpc.sendrecv(msrpc);
-    if (!res) {
-      return [];
+    try {
+      await DcerpcSmb2(transport, tree, resp).sendrecv(msrpc);
+    } finally {
+      if (!transport.isClosed) {
+        final closeReq = Smb2CloseRequest(configuration, fileId: resp.fileId);
+        tree.prepare(closeReq);
+        await tree.transport.sendrecv<Smb2CloseResponse>(closeReq);
+      }
     }
 
     SmbFile folder = SmbFile("/", uncPath, share, 0, 0, 0, 0, 0, true);

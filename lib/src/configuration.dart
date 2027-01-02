@@ -123,11 +123,9 @@ abstract class Configuration {
   // bool get isSigningEnabled;
   static const bool isSigningEnabled = false;
 
-  /// This is an experimental option allowing to indicate support during protocol
-  /// negotiation, SMB encryption is not implemented yet.
-  /// whether SMB encryption is enabled, default false
-  // bool get isEncryptionEnabled;
-  static const isEncryptionEnabled = false;
+  /// Whether to tell the server that this client can encrypt. The server
+  /// decides whether a session or a share is encrypted.
+  static const isEncryptionEnabled = true;
 
   /// the maximum size of IO buffers, limits the maximum message size
   int get maximumBufferSize;

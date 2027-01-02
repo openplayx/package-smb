@@ -58,6 +58,8 @@ abstract class SmbConnect {
     SmbTransport transport = SmbTransport(config, host, port);
     try {
       return await transport.ensureConnected();
+    } catch (_) {
+      return false;
     } finally {
       await transport.close();
     }
@@ -71,17 +73,20 @@ abstract class SmbConnect {
     Function(SmbConnect)? onDisconnect,
   }) async {
     SmbTransport transport = SmbTransport(config, host, port);
-    if (!await transport.ensureConnected()) {
-      throw "Can't connect to $host";
-    }
     SmbConnect connect;
-    if (!transport.isSMB2()) {
-      connect = Smb1Connect(config, transport);
-    } else {
-      connect = Smb2Connect(config, transport);
+    try {
+      await transport.ensureConnected();
+      if (!transport.isSMB2()) {
+        connect = Smb1Connect(config, transport);
+      } else {
+        connect = Smb2Connect(config, transport);
+      }
+      final session = connect.initSession();
+      await session.setup();
+    } catch (_) {
+      await transport.close();
+      rethrow;
     }
-    final session = connect.initSession();
-    await session.setup();
 
     if (onDisconnect != null) {
       transport.onDisconnect = (_) {

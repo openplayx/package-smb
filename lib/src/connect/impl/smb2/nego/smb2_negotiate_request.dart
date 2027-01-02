@@ -63,7 +63,9 @@ class Smb2NegotiateRequest
       if (Configuration.isEncryptionEnabled) {
         negotiateContexts.add(EncryptionNegotiateContext(ciphers: [
           EncryptionNegotiateContext.CIPHER_AES128_GCM,
-          EncryptionNegotiateContext.CIPHER_AES128_CCM
+          EncryptionNegotiateContext.CIPHER_AES128_CCM,
+          EncryptionNegotiateContext.CIPHER_AES256_GCM,
+          EncryptionNegotiateContext.CIPHER_AES256_CCM,
         ]));
       }
     }

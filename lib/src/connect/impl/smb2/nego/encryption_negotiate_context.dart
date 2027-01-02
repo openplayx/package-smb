@@ -15,6 +15,12 @@ class EncryptionNegotiateContext
   /// AES 128 GCM
   static const int CIPHER_AES128_GCM = 0x2;
 
+  /// AES 256 CCM
+  static const int CIPHER_AES256_CCM = 0x3;
+
+  /// AES 256 GCM
+  static const int CIPHER_AES256_GCM = 0x4;
+
   List<int>? ciphers;
 
   EncryptionNegotiateContext({this.ciphers});
@@ -45,7 +51,7 @@ class EncryptionNegotiateContext
     int nciphers = SMBUtil.readInt2(buffer, bufferIndex);
     bufferIndex += 2;
 
-    ciphers = Uint8List(nciphers);
+    ciphers = List.filled(nciphers, 0);
     for (int i = 0; i < nciphers; i++) {
       ciphers![i] = SMBUtil.readInt2(buffer, bufferIndex);
       bufferIndex += 2;

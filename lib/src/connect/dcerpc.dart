@@ -1,6 +1,7 @@
+import 'package:smb_connect/src/exceptions.dart';
+import 'package:smb_connect/src/smb/nt_status.dart';
 import 'dart:typed_data';
 
-import 'package:smb_connect/src/exceptions.dart';
 import 'package:smb_connect/src/connect/smb_transport.dart';
 import 'package:smb_connect/src/connect/smb_tree.dart';
 import 'package:smb_connect/src/dcerpc/dcerpc_bind.dart';
@@ -10,7 +11,6 @@ import 'package:smb_connect/src/dcerpc/dcerpc_message.dart';
 import 'package:smb_connect/src/dcerpc/ndr/ndr_buffer.dart';
 import 'package:smb_connect/src/fixes/atomic_integer.dart';
 import 'package:smb_connect/src/smb_constants.dart';
-import 'package:smb_connect/src/utils/extensions.dart';
 
 enum DcerpcState { none, binding, bind }
 
@@ -58,76 +58,82 @@ abstract class DcerpcBase {
     await sendrecv(bind);
   }
 
-  Future<bool> sendrecv(DcerpcMessage msg) async {
+  /// Sends [msg] and decodes the answer into it. Throws an [SmbException]
+  /// when the server has no usable answer.
+  Future<void> sendrecv(DcerpcMessage msg) async {
     if (_state == DcerpcState.none) {
       await bind();
     }
-    final inB = transport.config.bufferCache.getBuffer();
     final out = transport.config.bufferCache.getBuffer();
-
-    NdrBuffer buf = NdrBuffer(out, 0);
-    msg.flags = 3;
-    msg.callId = _msgNum.incrementAndGet();
-    msg.encode(buf);
-    // int off = 0;
-    // int length = msg.length;
-    int n = await doSendRecieve(out, 0, msg.length, inB);
-    // print(n);
-
-    if (n != 0) {
-      NdrBuffer hdrBuf = NdrBuffer(inB, 0);
-      _setupReceivedFragment(hdrBuf);
-      hdrBuf.index = 0;
-      msg.decodeHeader(hdrBuf);
+    final Uint8List answer;
+    try {
+      NdrBuffer buf = NdrBuffer(out, 0);
+      msg.flags = 3;
+      msg.callId = _msgNum.incrementAndGet();
+      msg.encode(buf);
+      answer = await _wholeAnswer(await transact(out, 0, msg.length));
+    } finally {
+      transport.config.bufferCache.releaseBuffer(out);
     }
-
-    NdrBuffer msgBuf;
-    if (n != 0 && !msg.isFlagSet(DcerpcConstants.DCERPC_LAST_FRAG)) {
-      msgBuf = NdrBuffer(_receiveMoreFragments(msg, inB), 0);
-    } else {
-      msgBuf = NdrBuffer(inB, 0);
+    try {
+      msg.decode(NdrBuffer(answer, 0));
+    } catch (e) {
+      throw SmbServerException(SmbServerProblem.shareList, "$e");
     }
-    msg.decode(msgBuf);
-    return msg.result == 0;
+    if (msg.result == 0) return;
+    const accessDenied = 5;
+    if (msg.result == accessDenied) {
+      throw SmbException.code(NtStatus.NT_STATUS_ACCESS_DENIED);
+    }
+    throw SmbServerException(
+        SmbServerProblem.shareList, "The share service answered ${msg.result}");
   }
 
-  Uint8List _receiveMoreFragments(DcerpcMessage msg, Uint8List inp) {
-    int off = msg.ptype == 2 ? msg.length : 24;
-    Uint8List fragBytes = Uint8List(maxRecv);
-    NdrBuffer fragBuf = NdrBuffer(fragBytes, 0);
-    while (!msg.isFlagSet(DcerpcConstants.DCERPC_LAST_FRAG)) {
-      // doReceiveFragment(fragBytes);
-      _setupReceivedFragment(fragBuf);
-      fragBuf.reset();
-      msg.decodeHeader(fragBuf);
-      int stubFragLen = msg.length - 24;
-      if ((off + stubFragLen) > inp.length) {
-        // shouldn't happen if allochint is correct or greater
-        Uint8List tmp = Uint8List(off + stubFragLen);
-        // System.arraycopy(inp, 0, tmp, 0, off);
-        byteArrayCopy(
-            src: inp, srcOffset: 0, dst: tmp, dstOffset: 0, length: off);
-        inp = tmp;
+  /// Joins the fragments of an answer that starts with [received]. A long one,
+  /// such as the list of many shares, comes in several, and a fragment may
+  /// need more than one read.
+  Future<Uint8List> _wholeAnswer(Uint8List received) async {
+    const headerLength = 16, responseHeaderLength = 24, limit = 16 << 20;
+    final answer = BytesBuilder(copy: false);
+    var left = received;
+    Future<void> need(int bytes) async {
+      while (left.length < bytes) {
+        final more = await readMore();
+        if (more.isEmpty) {
+          throw SmbServerException(
+              SmbServerProblem.shareList, "The share service did not answer");
+        }
+        left = (BytesBuilder(copy: false)
+              ..add(left)
+              ..add(more))
+            .takeBytes();
       }
-      byteArrayCopy(
-          src: fragBytes,
-          srcOffset: 24,
-          dst: inp,
-          dstOffset: off,
-          length: stubFragLen);
-      off += stubFragLen;
     }
-    return inp;
+
+    while (true) {
+      await need(headerLength);
+      final flags = left[3], length = left[8] | left[9] << 8;
+      if (length < headerLength ||
+          answer.isNotEmpty && length < responseHeaderLength ||
+          answer.length > limit) {
+        throw SmbServerException(
+            SmbServerProblem.shareList, "Invalid answer of the share service");
+      }
+      await need(length);
+      answer.add(Uint8List.sublistView(
+          left, answer.isEmpty ? 0 : responseHeaderLength, length));
+      left = Uint8List.sublistView(left, length);
+      if (flags & DcerpcConstants.DCERPC_LAST_FRAG != 0) {
+        return answer.takeBytes();
+      }
+    }
   }
 
-  Future<int> doSendRecieve(
-      Uint8List buf, int offset, int length, Uint8List inB);
+  /// Writes a request to the pipe and returns the start of the answer.
+  Future<Uint8List> transact(Uint8List buf, int offset, int length);
 
-  void _setupReceivedFragment(NdrBuffer fbuf) {
-    fbuf.reset();
-    fbuf.index = 8;
-    fbuf.setLength(fbuf.decNdrShort());
-  }
+  /// What follows in the pipe.
+  Future<Uint8List> readMore();
 
   static DcerpcBinding parseBinding(String str) {
     int state, mark, si;

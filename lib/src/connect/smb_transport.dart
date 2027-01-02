@@ -25,6 +25,8 @@ import 'package:smb_connect/src/connect/impl/smb2/server_message_block2_request.
 import 'package:smb_connect/src/connect/impl/smb2/server_message_block2_response.dart';
 import 'package:smb_connect/src/connect/impl/smb2/smb2_constants.dart';
 import 'package:smb_connect/src/connect/impl/smb2/smb2_credit_window.dart';
+import 'package:smb_connect/src/connect/impl/smb2/smb3_encryption.dart';
+import 'package:smb_connect/src/connect/smb_util.dart';
 import 'package:smb_connect/src/connect/transport/request.dart';
 import 'package:smb_connect/src/connect/transport/response.dart';
 import 'package:smb_connect/src/crypto/crypto.dart';
@@ -58,9 +60,11 @@ class SmbTransport {
   final String host;
   int _port;
 
-  final Uint8List _sbuf = Uint8List(1024);
+  // Holds a whole negotiate response, which lists the ways to sign in.
+  final Uint8List _sbuf = Uint8List(4 + 0xFFFF);
   final _mid = AtomicInteger(0);
 
+  bool _opened = false;
   late Socket _socket;
   late SocketReader2 _inp;
   SocketWriter? _out;
@@ -143,6 +147,7 @@ class SmbTransport {
       print("Smb transport close called");
     }
     _markClosed();
+    if (!_opened) return;
     await _inp.close();
     // await _out.close();
     await closeSocket(_socket);
@@ -159,42 +164,49 @@ class SmbTransport {
 
   /// Negotiate Protocol Request / Response
   Future<bool> _connect() async {
+    SmbNegotiation resp;
     try {
-      SmbNegotiation resp = await _negotiate();
-
-      // if (resp.response == null) {
-      //   throw SmbException("Failed to connect.");
-      // }
-
-      if (!resp.response.isValid(resp.request)) {
-        throw SmbException("This client is not compatible with the server.");
-      }
-
-      // bool serverRequireSig = resp.response.isSigningRequired();
-      // bool serverEnableSig = resp.response.isSigningEnabled();
-      // if ( log.isDebugEnabled() ) {
-      //     log.debug(
-      //         "Signature negotiation enforced $_signingEnforced (server $serverRequireSig) enabled "
-      //                 + this.getContext().getConfig().isSigningEnabled() + " (server $serverEnableSig)");
-      // }
-
-      // Adjust negotiated values
-      // _tconHostName = _address.getHostName();
-      _negotiated = resp.response;
-      if (resp.response is Smb2NegotiateResponse) {
-        _creditWindow.available =
-            (resp.response as Smb2NegotiateResponse).getGrantedCredits();
-      }
-      if (resp.response.getSelectedDialect()?.atLeast(DialectVersion.SMB311) ==
-          true) {
-        _updatePreauthHash(resp.requestBuffer!);
-        _updatePreauthHash(resp.responseBuffer!);
-      }
-      return true;
+      resp = await _negotiate();
+    } on SmbException {
+      rethrow;
+    } on SocketException {
+      rethrow;
+    } on TimeoutException {
+      rethrow;
     } catch (e) {
-      print(e);
-      return false;
+      // An answer that cannot be read.
+      throw SmbServerException(SmbServerProblem.unsupported, "$e");
     }
+    if (!resp.response.isValid(resp.request)) {
+      final response = resp.response;
+      throw SmbServerException(
+          response is SmbComNegotiateResponse && response.dialectIndex > 10
+              ? SmbServerProblem.oldProtocol
+              : SmbServerProblem.unsupported,
+          "This client is not compatible with the server.");
+    }
+
+    // bool serverRequireSig = resp.response.isSigningRequired();
+    // bool serverEnableSig = resp.response.isSigningEnabled();
+    // if ( log.isDebugEnabled() ) {
+    //     log.debug(
+    //         "Signature negotiation enforced $_signingEnforced (server $serverRequireSig) enabled "
+    //                 + this.getContext().getConfig().isSigningEnabled() + " (server $serverEnableSig)");
+    // }
+
+    // Adjust negotiated values
+    // _tconHostName = _address.getHostName();
+    _negotiated = resp.response;
+    if (resp.response is Smb2NegotiateResponse) {
+      _creditWindow.available =
+          (resp.response as Smb2NegotiateResponse).getGrantedCredits();
+    }
+    if (resp.response.getSelectedDialect()?.atLeast(DialectVersion.SMB311) ==
+        true) {
+      _updatePreauthHash(resp.requestBuffer!);
+      _updatePreauthHash(resp.responseBuffer!);
+    }
+    return true;
   }
 
   Future<bool> disconnect(bool hard, [bool inUse = true]) async {
@@ -202,7 +214,7 @@ class SmbTransport {
       print("SmbTransport was disconnect call");
     }
     _markClosed();
-    await closeSocket(_socket);
+    if (_opened) await closeSocket(_socket);
     return true;
   }
 
@@ -235,6 +247,9 @@ class SmbTransport {
         var completer = responses.remove(key);
         if (completer != null) {
           try {
+            _requireEncrypted();
+            // The encryption has already proved where it comes from.
+            if (_unwrapped != null) completer.response.setDigest(null);
             await _doRecv(completer.response);
           } catch (e) {
             // The connection broke off in the middle of this answer. It is no
@@ -267,6 +282,7 @@ class SmbTransport {
             // print("Recvd async");
           }
         } else {
+          _requireEncrypted();
           // Nobody waits for it (e.g. it timed out): skip the message so the
           // next one is parsed from its start.
           await _skipUnclaimed();
@@ -324,7 +340,7 @@ class SmbTransport {
     }
   }
 
-  Future<SmbNegotiation> _negotiate() async {
+  Future<void> _openSocket() async {
     // We cannot use Transport.sendrecv() yet because
     // the Transport thread is not setup until doConnect()
     // returns and we want to suppress all communication
@@ -339,12 +355,19 @@ class SmbTransport {
       var socket = await Socket.connect(host, _port,
           timeout: Duration(milliseconds: config.soTimeout));
       _socket = socket;
+      _opened = true;
+      _closed = false;
+      // The end of a connection that has been replaced means nothing.
+      void ended([Object? error]) {
+        if (identical(_socket, socket)) _markClosed(error);
+      }
+
       // ignore: unawaited_futures
       socket.done.then((_) {
         if (config.debugPrint) {
           print("Smb socket diconnected from done");
         }
-        _markClosed();
+        ended();
       }, onError: (Object error) {
         // An aborted socket (e.g. the OS dropping a backgrounded app's
         // connections) completes `done` with an error; it must not go
@@ -352,21 +375,44 @@ class SmbTransport {
         if (config.debugPrint) {
           print("Smb socket diconnected with error: $error");
         }
-        _markClosed(error);
+        ended(error);
       });
 
       _inp = SocketReader2(socket, onListenReader,
           debugPrint: config.debugPrintLowLevel,
           stallTimeout: Duration(milliseconds: config.soTimeout),
-          onEnd: _markClosed);
+          onEnd: ended);
       _out = SocketWriter(socket, debugPrint: config.debugPrintLowLevel);
     }
+  }
 
-    if (isSMB2()) {
-      //  || config.isUseSMB2OnlyNegotiation()
-      return await _negotiate2(null);
+  Future<SmbNegotiation> _negotiate() async {
+    await _openSocket();
+    try {
+      return await _negotiateAny();
+    } on SocketException {
+      // Some servers end the connection at the first SMB1 message, which also
+      // offers SMB2. They may still answer one that is SMB2 itself.
+      if (!config.forceSmb1 &&
+          !_smb2 &&
+          config.maximumVersion.atLeast(DialectVersion.SMB202)) {
+        try {
+          _socket.destroy();
+          await _openSocket();
+          _smb2 = true;
+          // The negotiate request was message 0.
+          _creditWindow.nextMessageId = 1;
+          return await _negotiate2(null);
+        } on SocketException {
+          // Reported below.
+        }
+      }
+      throw SmbServerException(SmbServerProblem.closed,
+          "The server ended the connection without an answer");
     }
+  }
 
+  Future<SmbNegotiation> _negotiateAny() async {
     SmbComNegotiate comNeg = SmbComNegotiate(config, _signingEnforced);
     await _negotiateWrite(comNeg, true);
     await _negotiatePeek();
@@ -375,7 +421,8 @@ class SmbTransport {
 
     if (!isSMB2()) {
       if (config.minimumVersion.isSMB2()) {
-        throw SmbConnectException("Server does not support SMB2");
+        throw SmbServerException(
+            SmbServerProblem.oldProtocol, "Server does not support SMB2");
       }
       resp = SmbComNegotiateResponse(config);
       resp.decode(_sbuf, 4);
@@ -390,9 +437,11 @@ class SmbTransport {
       if (r.dialectRevision == Smb2Constants.SMB2_DIALECT_ANY) {
         return await _negotiate2(r);
       } else if (r.dialectRevision != Smb2Constants.SMB2_DIALECT_0202) {
-        throw SmbConnectException(
-            "Server returned invalid dialect verison in multi protocol negotiation");
+        throw SmbServerException(SmbServerProblem.unsupported,
+            "Server returned invalid dialect version in multi protocol negotiation");
       }
+      // No SMB2 negotiate request follows, so that message 1 comes next.
+      _creditWindow.nextMessageId = 1;
       // FIXME: permits & credits
       int permits = r.getInitialCredits();
       if (permits > 0) {
@@ -496,7 +545,7 @@ class SmbTransport {
     /// read from the socket here.
     if (await _peekKey() == null) {
       /// try to read header */
-      throw "transport closed in negotiate"; //IOException("transport closed in negotiate")
+      throw const SocketException('SMB connection closed');
     }
     int size = Encdec.decUint16BE(_sbuf, 2) & 0xFFFF;
     if (size < 33 || (4 + size) > _sbuf.length) {
@@ -569,7 +618,69 @@ class SmbTransport {
     return m;
   }
 
+  final Map<int, Smb3Encryption> _encryption = {};
+
+  /// Session of the encrypted message that the next one was in.
+  int? _unwrapped;
+
+  void addEncryption(Smb3Encryption encryption) =>
+      _encryption[encryption.sessionId] = encryption;
+
+  /// Encrypts everything sent in the session from now on.
+  void encryptSession(int sessionId) {
+    final encryption = _encryption[sessionId];
+    if (encryption == null) {
+      throw SmbServerException(SmbServerProblem.unsupported,
+          "The share needs encryption that was not negotiated");
+    }
+    encryption.active = true;
+  }
+
+  /// Decrypts a message whose first bytes are in [_sbuf] and puts the result
+  /// back in front of the connection, to be read like any other.
+  Future<void> _unwrap() async {
+    const have = SmbConstants.SMB1_HEADER_LENGTH;
+    final size = (_sbuf[1] << 16) | Encdec.decUint16BE(_sbuf, 2);
+    if (_unwrapped != null ||
+        size <=
+            Smb3Encryption.headerLength + Smb2Constants.SMB2_HEADER_LENGTH ||
+        size > config.maximumBufferSize + Smb3Encryption.headerLength) {
+      throw SmbException("Invalid encrypted message");
+    }
+    final packet = Uint8List(size)..setRange(0, have, _sbuf, 4);
+    await readn(_inp, packet, have, size - have);
+    final session = Smb3Encryption.sessionOf(packet);
+    final encryption = _encryption[session];
+    if (encryption == null) throw SmbException("Unknown encrypted session");
+    final message = encryption.unwrap(packet);
+    _unwrapped = session;
+    _inp.unread(message);
+    _inp.unread(Uint8List(4)..buffer.asByteData().setUint32(0, message.length));
+  }
+
+  /// A message of an encrypted session that came without encryption did not
+  /// come from the server.
+  void _requireEncrypted() {
+    if (!isSMB2() || _encryption.isEmpty) return;
+    final session = SMBUtil.readInt8(_sbuf, 4 + 40);
+    if (_unwrapped == null && _encryption[session]?.active == true) {
+      throw SmbException("Message without encryption in an encrypted session");
+    }
+  }
+
   Future<int?> _peekKey() async {
+    _unwrapped = null;
+    var key = await _peekHeader();
+    while (key == _encrypted) {
+      await _unwrap();
+      key = await _peekHeader();
+    }
+    return key;
+  }
+
+  static const _encrypted = -1;
+
+  Future<int?> _peekHeader() async {
     do {
       var n = await readn(_inp, _sbuf, 0, 4);
       if (n < 4) {
@@ -582,6 +693,14 @@ class SmbTransport {
     if ((await readn(_inp, _sbuf, 4, SmbConstants.SMB1_HEADER_LENGTH)) <
         SmbConstants.SMB1_HEADER_LENGTH) {
       return null;
+    }
+
+    if (_sbuf[0] == 0x00 &&
+        _sbuf[4] == 0xFD &&
+        _sbuf[5] == Bytes.S_Byte &&
+        _sbuf[6] == Bytes.M_Byte &&
+        _sbuf[7] == Bytes.B_Byte) {
+      return _encrypted;
     }
 
     while (true) {
@@ -927,6 +1046,12 @@ class SmbTransport {
     }
     onPrepared?.call(request.getMid());
     CommonServerMessageBlock smb = request as CommonServerMessageBlock;
+    final encryption = request is ServerMessageBlock2Request
+        ? _encryption[request.sessionId]
+        : null;
+    final encrypted = encryption != null && encryption.active;
+    // Encryption takes the place of a signature.
+    if (encrypted) smb.setDigest(null);
     Uint8List buffer = getBufferCache().getBuffer();
     try {
       // synchronize around encode and write so that the ordering for
@@ -937,7 +1062,12 @@ class SmbTransport {
       //
       // For some reason this can sometimes get broken up into another
       // "NBSS Continuation Message" frame according to WireShark
-      _out!.write(buffer, 0, 4 + n);
+      if (encrypted) {
+        final packet = encryption.wrap(Uint8List.sublistView(buffer, 4, 4 + n));
+        _out!.write(packet, 0, packet.length);
+      } else {
+        _out!.write(buffer, 0, 4 + n);
+      }
       await _out!.flush();
     } finally {
       getBufferCache().releaseBuffer(buffer);

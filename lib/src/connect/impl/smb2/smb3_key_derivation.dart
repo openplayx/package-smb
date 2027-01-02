@@ -24,11 +24,11 @@ class Smb3KeyDerivation {
   static final Uint8List ENCCONTEXT_300 =
       toCBytes("ServerIn "); // there really is a space there
   static final Uint8List ENCLABEL_300 = toCBytes("SMB2AESCCM");
-  static final Uint8List ENCLABEL_311 = toCBytes("SMB2C2SCipherKey");
+  static final Uint8List ENCLABEL_311 = toCBytes("SMBC2SCipherKey");
 
   static final Uint8List DECCONTEXT_300 = toCBytes("ServerOut");
   static final Uint8List DECLABEL_300 = toCBytes("SMB2AESCCM");
-  static final Uint8List DECLABEL_311 = toCBytes("SMB2S2CCipherKey");
+  static final Uint8List DECLABEL_311 = toCBytes("SMBS2CCipherKey");
 
   Smb3KeyDerivation();
 
@@ -57,7 +57,8 @@ class Smb3KeyDerivation {
   }
 
   static Uint8List deriveEncryptionKey(
-      int dialect, Uint8List sessionKey, Uint8List preauthIntegrity) {
+      int dialect, Uint8List sessionKey, Uint8List preauthIntegrity,
+      [int length = 16]) {
     return derive(
         sessionKey,
         dialect == Smb2Constants.SMB2_DIALECT_0311
@@ -65,11 +66,13 @@ class Smb3KeyDerivation {
             : ENCLABEL_300,
         dialect == Smb2Constants.SMB2_DIALECT_0311
             ? preauthIntegrity
-            : ENCCONTEXT_300);
+            : ENCCONTEXT_300,
+        length);
   }
 
   static Uint8List deriveDecryptionKey(
-      int dialect, Uint8List sessionKey, Uint8List preauthIntegrity) {
+      int dialect, Uint8List sessionKey, Uint8List preauthIntegrity,
+      [int length = 16]) {
     return derive(
         sessionKey,
         dialect == Smb2Constants.SMB2_DIALECT_0311
@@ -77,11 +80,13 @@ class Smb3KeyDerivation {
             : DECLABEL_300,
         dialect == Smb2Constants.SMB2_DIALECT_0311
             ? preauthIntegrity
-            : DECCONTEXT_300);
+            : DECCONTEXT_300,
+        length);
   }
 
   static Uint8List derive(
-      Uint8List sessionKey, Uint8List label, Uint8List context) {
+      Uint8List sessionKey, Uint8List label, Uint8List context,
+      [int length = 16]) {
     // KDFCounterBytesGenerator gen = new KDFCounterBytesGenerator(new HMac(new SHA256Digest()));
     // final gen = KeyDerivator("SHA-256/HMAC/PBKDF2");
     var gen = KDFCounterBytesGenerator(Mac("SHA-256/HMAC"));
@@ -111,13 +116,14 @@ class Smb3KeyDerivation {
         dstOffset: label.length + 1,
         length: context.length);
     // + 4 byte (== r bits) big endian encoding of L
-    suffix[suffix.length - 1] = 128;
+    suffix[suffix.length - 2] = (length * 8) >> 8;
+    suffix[suffix.length - 1] = (length * 8) & 0xFF;
 
     var param = KDFCounterParameters(sessionKey, null, suffix, r);
     gen.init(param);
 
-    Uint8List derived = Uint8List(16);
-    gen.generateBytes(derived, 0, 16);
+    Uint8List derived = Uint8List(length);
+    gen.generateBytes(derived, 0, length);
     return derived;
   }
 

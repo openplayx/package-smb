@@ -18,6 +18,12 @@ import 'package:smb_connect/src/smb_constants.dart';
 class Smb1Session extends SmbSession {
   Smb1Session(super.config, super.transport, [super.credentials]);
 
+  /// Without a user name, a guest session is what was asked for.
+  bool get _mayBeGuest =>
+      credentials.isGuest() ||
+      credentials.isAnonymous() ||
+      (config.username ?? '').isEmpty;
+
   @override
   Future<bool> setup(
       {ServerMessageBlock? andx, ServerMessageBlock? andxResponse}) async {
@@ -137,12 +143,13 @@ class Smb1Session extends SmbSession {
 
       await transport.sendrecv(request, response: response);
       if (response.errorCode != 0) {
-        throw "Can't create session";
+        throw SmbAuthException(SmbException.getMessageByCode(
+            SmbException.getStatusByCode(response.errorCode)));
       }
 
       if (response.isLoggedInAsGuest && //!config.isAllowGuestFallback() &&
           negoResp.getServerData().security != SmbConstants.SECURITY_SHARE &&
-          !(credentials.isGuest() || credentials.isAnonymous())) {
+          !_mayBeGuest) {
         throw SmbAuthException(
             SmbException.getMessageByCode(NtStatus.NT_STATUS_LOGON_FAILURE));
       } else if (!credentials.isAnonymous() && response.isLoggedInAsGuest) {
@@ -247,8 +254,7 @@ class Smb1Session extends SmbSession {
     //     }
     // }
 
-    if (response.isLoggedInAsGuest && //!config.isAllowGuestFallback() &&
-        !(credentials.isGuest() || credentials.isAnonymous())) {
+    if (response.isLoggedInAsGuest && !_mayBeGuest) {
       throw SmbAuthException(
           SmbException.getMessageByCode(NtStatus.NT_STATUS_LOGON_FAILURE));
     } else if (!credentials.isAnonymous() && response.isLoggedInAsGuest) {

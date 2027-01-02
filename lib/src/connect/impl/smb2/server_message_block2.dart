@@ -307,7 +307,8 @@ abstract class ServerMessageBlock2 implements CommonServerMessageBlock {
     int bc = SMBUtil.readInt4(buffer, bufferIndex);
     bufferIndex += 4;
 
-    if (bc > 0) {
+    // Some servers leave other data there.
+    if (bc > 0 && bc <= headerStart + readSize - bufferIndex) {
       errorData = Uint8List(bc);
       byteArrayCopy(
           src: buffer,

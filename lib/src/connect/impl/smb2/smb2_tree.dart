@@ -4,6 +4,7 @@ import 'package:smb_connect/src/connect/smb_transport.dart';
 import 'package:smb_connect/src/connect/smb_tree.dart';
 import 'package:smb_connect/src/connect/common/common_server_message_block_request.dart';
 import 'package:smb_connect/src/connect/impl/smb2/tree/smb2_tree_connect_request.dart';
+import 'package:smb_connect/src/connect/impl/smb2/tree/smb2_tree_connect_response.dart';
 import 'package:smb_connect/src/connect/impl/smb2/tree/smb2_tree_disconnect_request.dart';
 import 'package:smb_connect/src/connect/common/tree_connect_response.dart';
 import 'package:smb_connect/src/exceptions.dart';
@@ -35,6 +36,12 @@ class Smb2Tree extends SmbTree {
       }
     }
     treeId = response.getTid();
+    if (response is Smb2TreeConnectResponse &&
+        (response.shareFlags &
+                Smb2TreeConnectResponse.SMB2_SHAREFLAG_ENCRYPT_DATA) !=
+            0) {
+      transport.encryptSession(session.sessionId);
+    }
   }
 
   @override

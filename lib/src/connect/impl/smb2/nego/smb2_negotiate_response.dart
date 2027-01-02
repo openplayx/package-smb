@@ -115,6 +115,8 @@ class Smb2NegotiateResponse extends ServerMessageBlock2Response
 
     if ((commonCapabilities & Smb2Constants.SMB2_GLOBAL_CAP_ENCRYPTION) != 0) {
       supportsEncryption = Configuration.isEncryptionEnabled;
+      // SMB 3.0 has one cipher; SMB 3.1.1 names it in a negotiate context.
+      selectedCipher = EncryptionNegotiateContext.CIPHER_AES128_CCM;
     }
 
     if (selectedDialect?.atLeast(DialectVersion.SMB311) == true) {
@@ -154,11 +156,9 @@ class Smb2NegotiateResponse extends ServerMessageBlock2Response
               EncryptionNegotiateContext.NEGO_CTX_ENC_TYPE) {
         foundEnc = true;
         EncryptionNegotiateContext enc = ncr as EncryptionNegotiateContext;
-        if (!checkEncryptionContext(req, enc)) {
-          return false;
-        }
-        selectedCipher = enc.ciphers![0];
-        supportsEncryption = true;
+        // Without a common cipher the server answers 0: no encryption.
+        supportsEncryption = checkEncryptionContext(req, enc);
+        if (supportsEncryption) selectedCipher = enc.ciphers![0];
       } else if (ncr.getContextType() ==
           EncryptionNegotiateContext.NEGO_CTX_ENC_TYPE) {
         // log.error("Multiple encryption negotiate contexts");
@@ -184,12 +184,7 @@ class Smb2NegotiateResponse extends ServerMessageBlock2Response
       // log.error("Missing preauth negotiate context");
       return false;
     }
-    if (!foundEnc && (caps & Smb2Constants.SMB2_GLOBAL_CAP_ENCRYPTION) != 0) {
-      // log.error("Missing encryption negotiate context");
-      return false;
-    } else if (!foundEnc) {
-      // log.debug("No encryption support");
-    }
+    if (!foundEnc) supportsEncryption = false;
     return true;
   }
 
